@@ -3280,7 +3280,7 @@ export async function MyMultiSigAdvancedTests(deploymentType = DeploymentType.Si
         await Helper.execTransaction(contract, owner01, [owner01, owner02], user01.address, 0, '0x')
       })
 
-      it('a module calling setGuard-selector data is still checked by the guard', async function () {
+      it('a module cannot reach setGuard to bypass a reverting guard', async function () {
         const Guard = await ethers.getContractFactory('MockGuard')
         const guard = await Guard.deploy()
         await guard.waitForDeployment()
@@ -3291,9 +3291,14 @@ export async function MyMultiSigAdvancedTests(deploymentType = DeploymentType.Si
         await Helper.setGuard(contract, owner01, [owner01, owner02], guard.target)
         await (await guard.setMode(2)).wait() // revert with empty data
         const data = contract.interface.encodeFunctionData('setGuard', [ethers.ZeroAddress])
-        // operation 0 (CALL) and operation 1 (DELEGATECALL) both hit the guard.
-        await expect(module.execCall(contract.target, 0, data)).to.be.revertedWithCustomError(contract, 'GuardReverted')
-        await expect(module.execDelegateCall(data)).to.be.revertedWithCustomError(contract, 'GuardReverted')
+        // Neither a self-call (CALL) nor a DELEGATECALL is accepted from a module.
+        await expect(module.execCall(contract.target, 0, data)).to.be.revertedWithCustomError(
+          contract,
+          'ModuleSelfCallNotAllowed',
+        )
+        await expect(module.execDelegateCall(data))
+          .to.be.revertedWithCustomError(contract, 'InvalidModuleOperation')
+          .withArgs(1)
         expect(await contract.guard()).to.equal(guard.target)
       })
 

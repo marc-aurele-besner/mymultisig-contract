@@ -10,8 +10,10 @@ pragma solidity 0.8.24;
 interface IModuleWallet {
   /// @notice Module-driven execution. The wallet reverts with `NotAModule`
   ///         unless `msg.sender` is a currently-enabled module. Guard and
-  ///         allowlist gates still apply inside the wallet.
-  /// @param operation 0 = CALL, 1 = DELEGATECALL (gated to `to == wallet`).
+  ///         allowlist gates still apply inside the wallet. A call to the
+  ///         wallet itself reverts with `ModuleSelfCallNotAllowed`.
+  /// @param operation Must be 0 (CALL); any other value reverts with
+  ///        `InvalidModuleOperation`.
   function execTransactionFromModule(
     address to,
     uint256 value,

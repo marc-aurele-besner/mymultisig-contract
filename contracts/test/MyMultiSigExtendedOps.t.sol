@@ -468,15 +468,16 @@ contract MyMultiSigExtendedTest is Helper {
     assertTrue(wallet.allowedTargets(address(0xc0ffee)));
   }
 
-  function test_allowlist_moduleSelfCall_succeeds() public {
+  function test_allowlist_moduleSelfCall_reverts() public {
     address module = address(0x0d0d);
     vm.prank(address(wallet));
     wallet.enableModule(module);
     _enableAllowlistWithoutSelf();
 
     vm.prank(module);
+    vm.expectRevert(MyMultiSigExtended.ModuleSelfCallNotAllowed.selector);
     wallet.execTransactionFromModule(address(wallet), 0, abi.encodeWithSignature('disableAllowlist()'), 0);
-    assertFalse(wallet.allowedTargetsEnabled());
+    assertTrue(wallet.allowedTargetsEnabled());
   }
 
   function test_allowlist_userOpSelfCall_succeeds() public {

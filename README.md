@@ -95,7 +95,7 @@ Schedule/ready pattern. Once `timelockDelay` is non-zero, a call is "sensitive" 
 - it moves or grants tokens on another contract: ERC-20 `transfer` / `transferFrom` / `approve` / `increaseAllowance` at or above `tokenSensitiveThreshold(token)` (default `0` = every amount), ERC-721 / ERC-1155 `safeTransferFrom` / `safeBatchTransferFrom`, and `setApprovalForAll(operator, true)`. `setApprovalForAll(operator, false)` stays instant. `approve(spender, 0)` is delayed at the default threshold `0`, because ERC-721 shares the `approve` selector and `0` is a valid token id; on a fungible token with a non-zero threshold it falls below the threshold and runs instantly;
 - it targets an enabled module (e.g. `grantSessionKey`), except `revokeSessionKey`.
 
-`setSensitiveSelector(sel, bool)` overrides both rule sets: on self-calls it replaces the admin default, on other targets `true` forces `sel` sensitive everywhere and `false` exempts it from the token / module rules. Calls a module makes through `execTransactionFromModule` are not delayed; granting the module that power is.
+`setSensitiveSelector(sel, bool)` overrides both rule sets: on self-calls it replaces the admin default, on other targets `true` forces `sel` sensitive everywhere and `false` exempts it from the token / module rules. Calls a module makes through `execTransactionFromModule` are not delayed; granting the module that power is. A module can never reach the wallet's own storage (see Modules below), so owner, threshold, guard, timelock and module changes always go through the owner quorum and the timelock.
 
 ```solidity
 wallet.execTransaction(address(wallet), 0,
@@ -136,13 +136,12 @@ wallet.execTransactionWithSpendingAllowance(recipient, 1 ether, "0x", gas, 0, si
 
 ### 4. 🧩 Modules / plugins
 
-Linked-list enabled module registry (Safe `ModuleManager` pattern). Modules bypass the signature threshold — they're operational plugins (recovery, streaming, automation). Use `MyMultiSigFactory.createMyMultiSigAdvanced` for distinct factory bookkeeping.
+Linked-list enabled module registry (Safe `ModuleManager` pattern). Modules bypass the signature threshold — they're operational plugins (session keys, streaming, automation) that act on other contracts. They cannot rewrite the wallet's own storage: `execTransactionFromModule` accepts only `operation == 0` (CALL; anything else reverts `InvalidModuleOperation`) and rejects `to == address(wallet)` with `ModuleSelfCallNotAllowed`, so a module can never call the `onlyThis` admin functions or DELEGATECALL code into the wallet. Use `MyMultiSigFactory.createMyMultiSigAdvanced` for distinct factory bookkeeping.
 
 ```solidity
 wallet.execTransaction(address(wallet), 0,
     abi.encodeWithSignature("enableModule(address)", moduleAddr), gas, sigs);
-module.execCall(target, value, data);     // CALL  (op=0)
-module.execDelegateCall(calldata);       // DELEGATECALL (op=1, to == wallet only)
+module.execCall(target, value, data);     // CALL (op=0), target != wallet
 ```
 
 **Gotchas:** `disableModule(prev, module)` follows Safe's strict pattern — when the module is the head, `prev` MUST be `address(0)`; otherwise `_modulesNext[prev] == module` must hold. Module-driven calls do NOT bump `_txnNonce`. Guard + allowlist still apply; timelock does NOT.
@@ -189,7 +188,7 @@ execTransaction(to, value, data, gas, validUntil, operation, signatures) -> succ
 execTransaction(to, value, data, gas, txnNonce, validUntil, operation, signatures) -> success
 ```
 
-`operation == 0` (default) → standard CALL. `operation == 1` → DELEGATECALL into `to`, gated to **`to == address(this)`** (mirrors the same gating already used by `MyMultiSigExtended.execTransactionFromModule`). Anything else reverts with the new custom error `InvalidOperation(uint8 op)`.
+`operation == 0` (default) → standard CALL. `operation == 1` → DELEGATECALL into `to`, gated to **`to == address(this)`**; it is only available behind the owner threshold (`execTransactionFromModule` accepts CALL only). Anything else reverts with the new custom error `InvalidOperation(uint8 op)`.
 
 ⚠️ **Breaking**: the pre-existing 5/6/7-arg `execTransaction` overloads on `MyMultiSigExtended` are **disabled** — they now revert with `RequiresOperationByte()`. All frontends must switch to the new overloads that include `operation`. The base `MyMultiSig` wallet is **untouched** and continues to expose the old 5/6-arg signatures against the v0.4.0 typehash.
 

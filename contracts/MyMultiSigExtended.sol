@@ -131,6 +131,7 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
   error ModulePrevMismatch(address prev, address module);
   error ModuleNotFound(address module);
   error InvalidModuleOperation(uint256 operation);
+  error ModuleSelfCallNotAllowed();
 
   // --- v0.5.0 custom errors ---
   error InvalidOperation(uint8 operation);
@@ -883,10 +884,13 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
   /// @notice Module-driven entry point. Bypasses signature threshold (modules
   ///         are operational plugins); guard + allowlist still apply, and the
   ///         wallet-wide reentrancy guard blocks the inner call (or a
-  ///         misbehaving module) from reentering this entry point.
-  /// @param operation 0 = CALL, 1 = DELEGATECALL. For DELEGATECALL, `to` MUST
-  ///        equal `address(this)` so the module's code runs in the wallet's
-  ///        storage context.
+  ///         misbehaving module) from reentering this entry point. A module
+  ///         can never rewrite the wallet's own storage: only CALL is
+  ///         accepted (`InvalidModuleOperation` otherwise), and a call to the
+  ///         wallet itself reverts `ModuleSelfCallNotAllowed`, so owners,
+  ///         threshold, guard, allowlist, timelock and the module list stay
+  ///         behind the owner quorum and the timelock.
+  /// @param operation Must be 0 (CALL).
   /// @dev    Does NOT bump `_txnNonce` — pending owner-signed transactions
   ///         remain valid after a module action. Failure policy mirrors
   ///         `execTransaction`: an inner failure WITH revert data bubbles its
@@ -900,31 +904,24 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     uint256 operation
   ) public payable virtual nonReentrant returns (bool success) {
     if (!_isModule[msg.sender]) revert NotAModule(msg.sender);
-    if (operation > 1) revert InvalidModuleOperation(operation);
+    if (operation != 0) revert InvalidModuleOperation(operation);
+    if (to == address(this)) revert ModuleSelfCallNotAllowed();
 
     // Modules bypass the timelock reverse-route but still answer to guard + allowlist.
     _preExecChecksGuard(to, value, data);
 
-    uint256 gasBefore = gasleft();
     bytes memory returnData;
-    if (operation == 0) {
-      (success, returnData) = _rawCall(gasBefore, to, value, data);
-    } else {
-      // DELEGATECALL — `to` MUST be address(this); the module's code runs
-      // in the wallet's storage context.
-      if (to != address(this)) revert InvalidModuleOperation(1);
-      (success, returnData) = _rawDelegateCall(gasBefore, msg.sender, data);
-    }
+    (success, returnData) = _rawCall(gasleft(), to, value, data);
 
     if (success) {
-      _guardAfterRawExecution(to, value, data, operation);
+      _guardAfterRawExecution(to, value, data, 0);
     } else if (returnData.length > 0) {
       _revertWith(returnData);
     } else if (requireTxSuccess()) {
       revert TxSuccessRequired();
     }
 
-    emit ModuleTransactionExecuted(msg.sender, to, value, data, operation, success);
+    emit ModuleTransactionExecuted(msg.sender, to, value, data, 0, success);
   }
 
   // ---------------------------------------------------------------------------
@@ -978,13 +975,10 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
   }
 
   /// @dev Guard + built-in allowlist for the module path. Guard reverts are
-  ///      wrapped as `GuardReverted(guard, reason)`. Calls to the wallet
-  ///      itself skip the allowlist: every admin setter (including
-  ///      `disableAllowlist` and `setAllowedTarget`) is an `onlyThis`
-  ///      self-call, so gating `to == address(this)` would lock the wallet
-  ///      out of its own configuration. The guard sees every call here,
-  ///      `setGuard` included: modules have no owner quorum or timelock, so
-  ///      they get no recovery bypass.
+  ///      wrapped as `GuardReverted(guard, reason)`. Module calls never
+  ///      target the wallet itself (see `execTransactionFromModule`), and
+  ///      the guard sees every one of them: modules have no owner quorum or
+  ///      timelock, so they get no `setGuard` recovery bypass.
   function _preExecChecksGuard(address to, uint256 value, bytes memory data) internal virtual {
     _checkGuardAndAllowlist(to, value, data, false);
   }
@@ -1431,10 +1425,9 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     }
   }
 
-  /// @dev Shared DELEGATECALL wrapper (the CALL twin, `_rawCall`, lives in
-  ///      the base wallet). `_execExtended` targets `address(this)`; the
-  ///      module path targets the calling module — both run the target's
-  ///      code in this wallet's storage context.
+  /// @dev DELEGATECALL wrapper for `_execExtended` (the CALL twin,
+  ///      `_rawCall`, lives in the base wallet): runs `target`'s code in this
+  ///      wallet's storage context.
   function _rawDelegateCall(
     uint256 gasBudget,
     address target,
