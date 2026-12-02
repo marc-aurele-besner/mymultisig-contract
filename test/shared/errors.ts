@@ -28,6 +28,7 @@ export default {
   OWNER_SETTINGS_DELEGATEE_MUST_NOT_BE_OWNER: 'DelegateeAlreadyOwnerOrDelegatee',
   OWNER_SETTINGS_OWNER_MUST_BE_OWNER: 'OwnerMustBeAnOwner',
   OWNER_STILL_ACTIVE: 'OwnerStillActive',
+  OWNER_IS_NOT_AN_OWNER: 'OwnerIsNotAnOwner',
   SENDER_NOT_DELEGATEE: 'SenderNotDelegatee',
 
   PANIC_CODE_0x11:
