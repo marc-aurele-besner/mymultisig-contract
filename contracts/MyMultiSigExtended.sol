@@ -1529,17 +1529,17 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
   ///         2D nonce scheme (`userOp.nonce` is validated and consumed
   ///         there and is part of `userOpHash`); the wallet's own
   ///         `_txnNonce` is neither read nor bumped on this path.
-  /// @dev ERC-7562 (public bundler) compatibility: counting votes reads
-  ///      `_approvedOwners` and, for a contract owner, makes an EIP-1271
-  ///      `isValidSignature` staticcall into that owner. Both touch storage
-  ///      or code that is not the wallet's own associated storage, which
-  ///      ERC-7562 validation rules forbid, so public bundlers reject
-  ///      UserOps from wallets that have a contract owner (e.g. a nested
-  ///      multisig) casting an EIP-1271 vote. Wallets whose votes are all
-  ///      EOA ECDSA signatures are unaffected by the EIP-1271 limit. Such
-  ///      wallets need a private or permissive bundler. The vote counting is
-  ///      identical to `execTransaction`; this limit is documented, not
-  ///      enforced.
+  /// @dev ERC-7562 (public bundler) compatibility: counting votes made by
+  ///      EOA ECDSA signatures or by `approveHash` reads only the wallet's
+  ///      own storage (`_approvedOwners`, `_approvedHashes`, the owner set),
+  ///      which ERC-7562 allows. The exception is an EIP-1271 vote from a
+  ///      contract owner: the wallet staticcalls that owner's
+  ///      `isValidSignature`, which runs the owner's code and reads the
+  ///      owner's storage. ERC-7562 validation rules forbid that, so public
+  ///      bundlers reject UserOps whose votes include such a vote (e.g. from
+  ///      a nested multisig). Those wallets need a private or permissive
+  ///      bundler. The vote counting is identical to `execTransaction`; this
+  ///      limit is documented, not enforced.
   function validateUserOp(
     PackedUserOperation calldata userOp,
     bytes32 userOpHash,
