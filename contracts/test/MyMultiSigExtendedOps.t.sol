@@ -250,6 +250,46 @@ contract MyMultiSigExtendedTest is Helper {
     assertEq(bytes4(mockEntryPoint.lastCallData()), wallet.execute.selector);
   }
 
+  /// @dev A successful ERC-4337 execution is visible to indexers through
+  ///      the base `TransactionExecuted` event: sender is the EntryPoint,
+  ///      nonce is 0 (the wallet nonce is unused on this path).
+  function test_userOp_execute_emits_TransactionExecuted() public {
+    vm.deal(address(wallet), 2 ether);
+    address recipient = address(0xa11ce);
+    PackedUserOperation memory op = _buildUserOp(recipient, 1 ether, '', mockEntryPoint.getNonce(address(wallet), 0));
+    op.signature = _signUserOp(op, 2);
+
+    vm.recordLogs();
+    _handleOp(op);
+    Vm.Log[] memory logs = vm.getRecordedLogs();
+
+    bytes32 sig = keccak256('TransactionExecuted(address,address,uint256,bytes,uint256,uint256)');
+    uint256 seen;
+    for (uint256 i = 0; i < logs.length; i++) {
+      if (logs[i].emitter != address(wallet) || logs[i].topics[0] != sig) continue;
+      seen++;
+      assertEq(address(uint160(uint256(logs[i].topics[1]))), address(mockEntryPoint), 'sender is the EntryPoint');
+      assertEq(address(uint160(uint256(logs[i].topics[2]))), recipient, 'to');
+      assertEq(uint256(logs[i].topics[3]), 1 ether, 'value');
+      (bytes memory data, uint256 txnGas, uint256 txnNonce) = abi.decode(logs[i].data, (bytes, uint256, uint256));
+      assertEq(data.length, 0, 'data');
+      assertGt(txnGas, 0, 'forwarded gas recorded');
+      assertEq(txnNonce, 0, 'wallet nonce is not used on the 4337 path');
+    }
+    assertEq(seen, 1, 'exactly one TransactionExecuted per op');
+  }
+
+  /// @dev Calling `execute` directly as the EntryPoint emits the event
+  ///      with the call's data and value.
+  function test_execute_direct_emits_event_with_data() public {
+    vm.deal(address(wallet), 1 ether);
+    address recipient = address(0xa11ce);
+    vm.expectEmit(true, true, true, false, address(wallet));
+    emit TransactionExecuted(address(mockEntryPoint), recipient, 0.25 ether, '', 0, 0);
+    vm.prank(address(mockEntryPoint));
+    wallet.execute(recipient, 0.25 ether, '');
+  }
+
   function test_userOp_2d_nonce_keys_are_independent() public {
     vm.deal(address(wallet), 2 ether);
     address recipient = address(0xa11ce);
