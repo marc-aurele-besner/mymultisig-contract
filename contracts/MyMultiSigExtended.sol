@@ -207,6 +207,10 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     address entryPoint_
   ) MyMultiSig(name_, owners_, threshold_) {
     _onlyOwnerRequest = isOnlyOwnerRequest_;
+    // Floor of the inactivity window: `setOwnerSettings` only accepts a
+    // window longer than this, and `setTransferInactiveOwnershipAfter`
+    // never sets it below 7 days.
+    _minimumTransferInactiveOwnershipAfter = 7 days;
 
     // The default sensitive-selector set lives in code — see
     // `_isDefaultSensitiveSelector`. Once `_timelockDelay` is non-zero,
@@ -391,6 +395,18 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     if (_ownersOrDelegates[delegatee]) revert DelegateeAlreadyOwnerOrDelegatee();
     _ownerSettings[owner] = OwnerSettings(block.timestamp, transferInactiveOwnershipAfter, delegatee);
     _ownersOrDelegates[delegatee] = true;
+  }
+
+  /// @notice Marks the calling owner as active by bumping their
+  ///         `lastAction`, which restarts the inactivity window that
+  ///         `takeOverOwnership` checks. Votes recorded on-chain
+  ///         (`approveHash`, `execTransaction`, `scheduleTransaction`)
+  ///         already bump it; an owner who only votes through ERC-4337
+  ///         UserOps or EIP-1271 message signatures (both validated by
+  ///         view code that cannot write) calls this to stay active.
+  function heartbeat() external virtual {
+    if (!isOwner(msg.sender)) revert OwnerIsNotAnOwner();
+    _recordOwnerApproval(msg.sender);
   }
 
   function takeOverOwnership(address owner) external virtual {
