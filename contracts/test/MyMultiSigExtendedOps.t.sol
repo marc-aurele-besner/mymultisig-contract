@@ -317,6 +317,50 @@ contract MyMultiSigExtendedTest is Helper {
     assertEq(recipient.balance, 1 ether);
   }
 
+  /// @dev An owner who only votes through UserOps stays active by calling
+  ///      `heartbeat`, so their delegate cannot take over their seat.
+  function test_userOp_owner_with_heartbeat_cannot_be_taken_over() public {
+    vm.deal(address(wallet), 2 ether);
+    address delegate = address(0xde1e);
+    // Absolute timestamps: under via-IR a local copy of `block.timestamp`
+    // may be re-read after `vm.warp`.
+    uint256 start = 1_000_000;
+    vm.warp(start);
+    vm.prank(address(wallet));
+    wallet.setOwnerSettings(OWNERS[0], 8 days, delegate);
+
+    vm.warp(start + 7 days);
+    PackedUserOperation memory op = _buildUserOp(address(0xa11ce), 1 ether, '', mockEntryPoint.getNonce(address(wallet), 0));
+    op.signature = _signUserOp(op, 2);
+    _handleOp(op);
+    vm.prank(OWNERS[0]);
+    wallet.heartbeat();
+    assertEq(wallet.ownerSettings(OWNERS[0]).lastAction, start + 7 days);
+
+    vm.warp(start + 9 days);
+    vm.prank(delegate);
+    vm.expectRevert(abi.encodeWithSignature('OwnerStillActive()'));
+    wallet.takeOverOwnership(OWNERS[0]);
+    assertTrue(wallet.isOwner(OWNERS[0]));
+  }
+
+  function test_heartbeat_rejects_non_owner() public {
+    vm.prank(address(0xde1e));
+    vm.expectRevert(abi.encodeWithSignature('OwnerIsNotAnOwner()'));
+    wallet.heartbeat();
+  }
+
+  function test_setOwnerSettings_rejects_window_under_7_days() public {
+    assertEq(wallet.minimumTransferInactiveOwnershipAfter(), 7 days);
+    vm.startPrank(address(wallet));
+    vm.expectRevert(abi.encodeWithSignature('TransferInactiveOwnershipBelowMinimum()'));
+    wallet.setOwnerSettings(OWNERS[0], 1, address(0xde1e));
+    vm.expectRevert(abi.encodeWithSignature('TransferInactiveOwnershipBelowMinimum()'));
+    wallet.setOwnerSettings(OWNERS[0], 7 days - 1, address(0xde1e));
+    wallet.setOwnerSettings(OWNERS[0], 7 days + 1, address(0xde1e));
+    vm.stopPrank();
+  }
+
   function test_userOp_execute_respects_allowlist() public {
     vm.deal(address(wallet), 2 ether);
     // Enable the allowlist for some other target; the op's target is not on it.
@@ -468,15 +512,16 @@ contract MyMultiSigExtendedTest is Helper {
     assertTrue(wallet.allowedTargets(address(0xc0ffee)));
   }
 
-  function test_allowlist_moduleSelfCall_succeeds() public {
+  function test_allowlist_moduleSelfCall_reverts() public {
     address module = address(0x0d0d);
     vm.prank(address(wallet));
     wallet.enableModule(module);
     _enableAllowlistWithoutSelf();
 
     vm.prank(module);
+    vm.expectRevert(MyMultiSigExtended.ModuleSelfCallNotAllowed.selector);
     wallet.execTransactionFromModule(address(wallet), 0, abi.encodeWithSignature('disableAllowlist()'), 0);
-    assertFalse(wallet.allowedTargetsEnabled());
+    assertTrue(wallet.allowedTargetsEnabled());
   }
 
   function test_allowlist_userOpSelfCall_succeeds() public {

@@ -18,7 +18,7 @@ export declare namespace MyMultiSigExtended {
     }
 
   export interface MyMultiSigExtendedInterface extends Interface {
-    getFunction(nameOrSignature: "ENTRY_POINT" | "addOwner" | "advancedFeaturesEnabled" | "allowOnlyOwnerRequest" | "allowanceNonce" | "allowedTargets" | "allowedTargetsEnabled" | "approveHash" | "cancelScheduled" | "changeThreshold" | "dailySpendingLimit" | "disableAllowlist" | "disableModule" | "eip712Domain" | "enableModule" | "execTransaction(address,uint256,bytes,uint256,uint256,bytes)" | "execTransaction(address,uint256,bytes,uint256,uint256,uint256,uint8,bytes)" | "execTransaction(address,uint256,bytes,uint256,uint8,bytes)" | "execTransaction(address,uint256,bytes,uint256,uint256,uint8,bytes)" | "execTransaction(address,uint256,bytes,uint256,bytes)" | "execTransaction(address,uint256,bytes,uint256,uint256,uint256,bytes)" | "execTransactionFromModule" | "execTransactionWithSpendingAllowance" | "execute" | "executeScheduled" | "generateHash" | "generateHashOp" | "getApprovedOwners" | "getMessageHash" | "getModules" | "getOwners" | "getThreshold" | "guard" | "incrementNonce" | "isMessageSigned" | "isModule" | "isNonceUsed" | "isOwner" | "isSensitiveSelector" | "isValidSignature(bytes32,bytes)" | "isValidSignature(address,uint256,bytes,uint256,uint256,uint256,uint8,bytes)" | "isValidSignature(address,uint256,bytes,uint256,uint256,uint256,bytes)" | "markNonceAsUsed" | "minimumTransferInactiveOwnershipAfter" | "moduleNext" | "modulesHead" | "multiRequest" | "multiRequestStrict" | "name" | "nonce" | "onERC1155BatchReceived" | "onERC1155Received" | "onERC721Received" | "ownerCount" | "ownerSettings" | "removeOwner" | "replaceOwner" | "requireTxSuccess" | "revokeApproval" | "scheduleTransaction" | "scheduledReadyAt" | "scheduledValidUntil" | "sensitiveValueThreshold" | "setAllowedTarget" | "setDailySpendingLimit" | "setGuard" | "setOnlyOwnerRequest" | "setOwnerSettings" | "setRequireTxSuccess" | "setSensitiveSelector" | "setSensitiveValueThreshold" | "setTimelockDelay" | "setTokenSensitiveThreshold" | "setTransferInactiveOwnershipAfter" | "signMessage" | "spendingLimitRemaining" | "supportsInterface" | "takeOverOwnership" | "threshold" | "timelockDelay" | "tokenSensitiveThreshold" | "unsignMessage" | "userOpSigningHash" | "validateUserOp" | "version"): FunctionFragment;
+    getFunction(nameOrSignature: "ENTRY_POINT" | "addOwner" | "advancedFeaturesEnabled" | "allowOnlyOwnerRequest" | "allowanceNonce" | "allowedTargets" | "allowedTargetsEnabled" | "approveHash" | "cancelScheduled" | "changeThreshold" | "dailySpendingLimit" | "disableAllowlist" | "disableModule" | "eip712Domain" | "enableModule" | "execTransaction(address,uint256,bytes,uint256,uint256,bytes)" | "execTransaction(address,uint256,bytes,uint256,uint256,uint256,uint8,bytes)" | "execTransaction(address,uint256,bytes,uint256,uint8,bytes)" | "execTransaction(address,uint256,bytes,uint256,uint256,uint8,bytes)" | "execTransaction(address,uint256,bytes,uint256,bytes)" | "execTransaction(address,uint256,bytes,uint256,uint256,uint256,bytes)" | "execTransactionFromModule" | "execTransactionWithSpendingAllowance" | "execute" | "executeScheduled" | "generateHash" | "generateHashOp" | "getApprovedOwners" | "getMessageHash" | "getModules" | "getOwners" | "getThreshold" | "guard" | "heartbeat" | "incrementNonce" | "isMessageSigned" | "isModule" | "isNonceUsed" | "isOwner" | "isSensitiveSelector" | "isValidSignature(bytes32,bytes)" | "isValidSignature(address,uint256,bytes,uint256,uint256,uint256,uint8,bytes)" | "isValidSignature(address,uint256,bytes,uint256,uint256,uint256,bytes)" | "markNonceAsUsed" | "minimumTransferInactiveOwnershipAfter" | "moduleNext" | "modulesHead" | "multiRequest" | "multiRequestStrict" | "name" | "nonce" | "onERC1155BatchReceived" | "onERC1155Received" | "onERC721Received" | "ownerCount" | "ownerSettings" | "removeOwner" | "replaceOwner" | "requireTxSuccess" | "revokeApproval" | "scheduleTransaction" | "scheduledReadyAt" | "scheduledValidUntil" | "sensitiveValueThreshold" | "setAllowedTarget" | "setDailySpendingLimit" | "setGuard" | "setOnlyOwnerRequest" | "setOwnerSettings" | "setRequireTxSuccess" | "setSensitiveSelector" | "setSensitiveValueThreshold" | "setTimelockDelay" | "setTokenSensitiveThreshold" | "setTransferInactiveOwnershipAfter" | "signMessage" | "spendingLimitRemaining" | "supportsInterface" | "takeOverOwnership" | "threshold" | "timelockDelay" | "tokenSensitiveThreshold" | "unsignMessage" | "userOpSigningHash" | "validateUserOp" | "version"): FunctionFragment;
 
     getEvent(nameOrSignatureOrTopic: "AllowedTargetSet" | "AllowlistDisabled" | "ApproveHash" | "ContractEndOfLife" | "DailySpendingLimitSet" | "EIP712DomainChanged" | "GuardSet" | "MessageSigned" | "MessageUnsigned" | "ModuleDisabled" | "ModuleEnabled" | "ModuleTransactionExecuted" | "MultiRequestExecuted" | "OwnerAdded" | "OwnerRemoved" | "PostExecutionGuardFailed" | "RequireTxSuccessSet" | "RevokeApproval" | "ScheduledTransactionCancelled" | "ScheduledTransactionExecuted" | "SensitiveSelectorSet" | "SensitiveValueThresholdSet" | "ThresholdChanged" | "TimelockDelaySet" | "TokenSensitiveThresholdSet" | "TransactionExecuted" | "TransactionExecutedOp" | "TransactionScheduled" | "TxFailure" | "TxFailureOp"): EventFragment;
 
@@ -55,6 +55,7 @@ encodeFunctionData(functionFragment: 'getModules', values?: undefined): string;
 encodeFunctionData(functionFragment: 'getOwners', values?: undefined): string;
 encodeFunctionData(functionFragment: 'getThreshold', values: [BytesLike]): string;
 encodeFunctionData(functionFragment: 'guard', values?: undefined): string;
+encodeFunctionData(functionFragment: 'heartbeat', values?: undefined): string;
 encodeFunctionData(functionFragment: 'incrementNonce', values?: undefined): string;
 encodeFunctionData(functionFragment: 'isMessageSigned', values: [BytesLike]): string;
 encodeFunctionData(functionFragment: 'isModule', values: [AddressLike]): string;
@@ -141,6 +142,7 @@ decodeFunctionResult(functionFragment: 'getModules', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'getOwners', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'getThreshold', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'guard', data: BytesLike): Result;
+decodeFunctionResult(functionFragment: 'heartbeat', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'incrementNonce', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'isMessageSigned', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'isModule', data: BytesLike): Result;
@@ -854,6 +856,14 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     
 
     
+    heartbeat: TypedContractMethod<
+      [],
+      [void],
+      'nonpayable'
+    >
+    
+
+    
     incrementNonce: TypedContractMethod<
       [],
       [void],
@@ -1436,6 +1446,11 @@ getFunction(nameOrSignature: 'guard'): TypedContractMethod<
       [],
       [string],
       'view'
+    >;
+getFunction(nameOrSignature: 'heartbeat'): TypedContractMethod<
+      [],
+      [void],
+      'nonpayable'
     >;
 getFunction(nameOrSignature: 'incrementNonce'): TypedContractMethod<
       [],

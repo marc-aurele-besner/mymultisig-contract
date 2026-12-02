@@ -7,7 +7,7 @@ import '../MyMultiSigExtended.sol';
 /// @notice Test fixture: wraps `MyMultiSigExtended.execTransactionFromModule` so
 ///         the Hardhat test suite can drive a module-driven tx without a hand-
 ///         written ABI-encoded calldata blob. Also exposes a DELEGATECALL helper
-///         that runs the supplied code in the wallet's storage context.
+///         (operation 1) that the wallet rejects with `InvalidModuleOperation`.
 contract MockModule {
   MyMultiSigExtended public immutable wallet;
 
@@ -21,9 +21,8 @@ contract MockModule {
     wallet.execTransactionFromModule(to, value, data, 0);
   }
 
-  /// @notice DELEGATECALL path. Runs the supplied `data` in the wallet's
-  ///         storage context. `to` is forced to `address(wallet)` inside the
-  ///         wallet; we pass `address(wallet)` here.
+  /// @notice Requests a DELEGATECALL (operation 1) targeting the wallet.
+  ///         The wallet rejects it with `InvalidModuleOperation(1)`.
   function execDelegateCall(bytes calldata data) external {
     wallet.execTransactionFromModule(address(wallet), 0, data, 1);
   }

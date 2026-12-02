@@ -8,8 +8,9 @@ import { MockReentrantModule } from '../mocks/MockReentrantModule.sol';
 
 /// @title Module entry-point hardening tests
 /// @notice Wallet-side protections of `execTransactionFromModule`: the
-///         reentrancy guard, the `requireTxSuccess()` failure policy, and
-///         the sensitive-selector registration of `setRequireTxSuccess`.
+///         reentrancy guard, the `requireTxSuccess()` failure policy, the
+///         ban on module self-calls and DELEGATECALL, and the
+///         sensitive-selector registration of `setRequireTxSuccess`.
 contract MyMultiSigExtendedModuleGuardTest is Helper {
   MockModule internal module;
   MockReentrantModule internal reentrantModule;
@@ -68,6 +69,75 @@ contract MyMultiSigExtendedModuleGuardTest is Helper {
     reentrantModule.attack();
   }
 
+  // ---------- modules cannot rewrite wallet storage ----------
+
+  function test_module_selfCall_to_admin_setter_reverts() public {
+    address newOwner = NOT_OWNERS[0];
+    vm.expectRevert(MyMultiSigExtended.ModuleSelfCallNotAllowed.selector);
+    module.execCall(address(myMultiSig), 0, abi.encodeWithSignature('addOwner(address)', newOwner));
+    assertFalse(myMultiSig.isOwner(newOwner));
+  }
+
+  function test_module_selfCall_reverts_with_timelock_enabled() public {
+    _execFromWallet(abi.encodeWithSignature('setTimelockDelay(uint256)', uint256(60)));
+    vm.expectRevert(MyMultiSigExtended.ModuleSelfCallNotAllowed.selector);
+    module.execCall(address(myMultiSig), 0, abi.encodeWithSignature('setTimelockDelay(uint256)', uint256(0)));
+    assertEq(myMultiSigExtended.timelockDelay(), 60);
+  }
+
+  function test_module_selfCall_to_non_sensitive_setter_reverts() public {
+    // Not in the sensitive set, but still wallet storage: a module must not
+    // cancel pending transactions or burn nonces either.
+    vm.expectRevert(MyMultiSigExtended.ModuleSelfCallNotAllowed.selector);
+    module.execCall(address(myMultiSig), 0, abi.encodeWithSignature('markNonceAsUsed(uint256)', uint256(42)));
+    assertFalse(myMultiSigExtended.isNonceUsed(42));
+
+    vm.expectRevert(MyMultiSigExtended.ModuleSelfCallNotAllowed.selector);
+    module.execCall(
+      address(myMultiSig),
+      0,
+      abi.encodeWithSignature('disableModule(address,address)', address(0), address(module))
+    );
+    assertTrue(myMultiSigExtended.isModule(address(module)));
+  }
+
+  function test_module_selfCall_any_payload_reverts(bytes calldata data, uint96 value) public {
+    vm.expectRevert(MyMultiSigExtended.ModuleSelfCallNotAllowed.selector);
+    module.execCall(address(myMultiSig), value, data);
+  }
+
+  function test_module_delegatecall_reverts() public {
+    StorageWriter writer = new StorageWriter();
+    vm.expectRevert(abi.encodeWithSelector(MyMultiSigExtended.InvalidModuleOperation.selector, uint256(1)));
+    vm.prank(address(module));
+    myMultiSigExtended.execTransactionFromModule(
+      address(myMultiSig),
+      0,
+      abi.encodeCall(StorageWriter.wipe, ()),
+      1
+    );
+    vm.expectRevert(abi.encodeWithSelector(MyMultiSigExtended.InvalidModuleOperation.selector, uint256(1)));
+    vm.prank(address(module));
+    myMultiSigExtended.execTransactionFromModule(address(writer), 0, abi.encodeCall(StorageWriter.wipe, ()), 1);
+    assertTrue(myMultiSig.isOwner(OWNERS[0]));
+  }
+
+  function test_module_unknown_operation_reverts(uint256 operation) public {
+    vm.assume(operation != 0);
+    vm.expectRevert(abi.encodeWithSelector(MyMultiSigExtended.InvalidModuleOperation.selector, operation));
+    vm.prank(address(module));
+    myMultiSigExtended.execTransactionFromModule(NOT_OWNERS[0], 0, '', operation);
+  }
+
+  function test_module_external_call_stays_instant_with_timelock() public {
+    // Ordinary module calls (e.g. session-key actions) are not delayed.
+    _execFromWallet(abi.encodeWithSignature('setTimelockDelay(uint256)', uint256(60)));
+    vm.deal(address(myMultiSig), 1 ether);
+    uint256 before = NOT_OWNERS[1].balance;
+    module.execCall(NOT_OWNERS[1], 1 wei, '');
+    assertEq(NOT_OWNERS[1].balance, before + 1 wei);
+  }
+
   // ---------- requireTxSuccess on the module path ----------
 
   function test_module_silent_failure_returns_false_by_default() public {
@@ -111,5 +181,17 @@ contract MyMultiSigExtendedModuleGuardTest is Helper {
     );
     myMultiSigExtended.execTransaction(address(myMultiSig), 0, data, EXEC_GAS, nonceBefore, 0, 0, signatures);
     assertFalse(myMultiSig.requireTxSuccess());
+  }
+}
+
+/// @dev DELEGATECALL payload that would overwrite the wallet's first storage
+///      slots if it ever ran in the wallet's context.
+contract StorageWriter {
+  function wipe() external {
+    assembly {
+      sstore(0, 0)
+      sstore(1, 0)
+      sstore(2, 0)
+    }
   }
 }

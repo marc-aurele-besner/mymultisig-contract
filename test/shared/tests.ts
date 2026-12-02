@@ -1865,6 +1865,59 @@ export async function MyMultiSigExtendedTests(deploymentType = DeploymentType.Si
       )
     })
 
+    it('Starts with a 7-day minimum inactivity window', async function () {
+      expect(await contract.minimumTransferInactiveOwnershipAfter()).to.be.equal(604800n)
+    })
+
+    it('Cannot set owner settings under 7 days without setting a minimum first (should fail)', async function () {
+      for (const window of [1n, 86400n, 604799n, 604800n]) {
+        await Helper.setOwnerSettings(
+          contract,
+          owner01.address,
+          owner01,
+          [owner01, owner02, owner03],
+          window,
+          user03.address,
+          Helper.errors.OWNER_SETTINGS_MUST_BE_GREATER_THAN_MINIMUM,
+        )
+      }
+      await Helper.setOwnerSettings(
+        contract,
+        owner01.address,
+        owner01,
+        [owner01, owner02, owner03],
+        604801n,
+        user03.address,
+      )
+    })
+
+    it('An owner who calls heartbeat cannot be taken over by their delegate', async function () {
+      await Helper.setOwnerSettings(
+        contract,
+        owner01.address,
+        owner01,
+        [owner01, owner02, owner03],
+        691200n,
+        user03.address,
+      )
+      await time.increase(60 * 60 * 24 * 7)
+      await (await contract.connect(owner01).heartbeat()).wait()
+      expect((await contract.ownerSettings(owner01.address)).lastAction).to.be.equal(BigInt(await time.latest()))
+      // 9 days after the settings were set, but only 2 after the heartbeat.
+      await time.increase(60 * 60 * 24 * 2)
+      await Helper.takeOverOwnership(contract, user03, owner01.address, Helper.errors.OWNER_STILL_ACTIVE)
+      // The heartbeat restarts the window; it does not cancel the delegation.
+      await time.increase(60 * 60 * 24 * 7)
+      await Helper.takeOverOwnership(contract, user03, owner01.address)
+    })
+
+    it('Cannot call heartbeat as a non-owner (should fail)', async function () {
+      await expect(contract.connect(user03).heartbeat()).to.be.revertedWithCustomError(
+        contract,
+        Helper.errors.OWNER_IS_NOT_AN_OWNER,
+      )
+    })
+
     it('Re-pointing an owner to a new delegate frees the previous delegate', async function () {
       const eightDays = 691200n
       await Helper.setTransferInactiveOwnershipAfter(contract, owner01, [owner01, owner02, owner03], 604800n)
@@ -3280,7 +3333,7 @@ export async function MyMultiSigAdvancedTests(deploymentType = DeploymentType.Si
         await Helper.execTransaction(contract, owner01, [owner01, owner02], user01.address, 0, '0x')
       })
 
-      it('a module calling setGuard-selector data is still checked by the guard', async function () {
+      it('a module cannot reach setGuard to bypass a reverting guard', async function () {
         const Guard = await ethers.getContractFactory('MockGuard')
         const guard = await Guard.deploy()
         await guard.waitForDeployment()
@@ -3291,9 +3344,14 @@ export async function MyMultiSigAdvancedTests(deploymentType = DeploymentType.Si
         await Helper.setGuard(contract, owner01, [owner01, owner02], guard.target)
         await (await guard.setMode(2)).wait() // revert with empty data
         const data = contract.interface.encodeFunctionData('setGuard', [ethers.ZeroAddress])
-        // operation 0 (CALL) and operation 1 (DELEGATECALL) both hit the guard.
-        await expect(module.execCall(contract.target, 0, data)).to.be.revertedWithCustomError(contract, 'GuardReverted')
-        await expect(module.execDelegateCall(data)).to.be.revertedWithCustomError(contract, 'GuardReverted')
+        // Neither a self-call (CALL) nor a DELEGATECALL is accepted from a module.
+        await expect(module.execCall(contract.target, 0, data)).to.be.revertedWithCustomError(
+          contract,
+          'ModuleSelfCallNotAllowed',
+        )
+        await expect(module.execDelegateCall(data))
+          .to.be.revertedWithCustomError(contract, 'InvalidModuleOperation')
+          .withArgs(1)
         expect(await contract.guard()).to.equal(guard.target)
       })
 
