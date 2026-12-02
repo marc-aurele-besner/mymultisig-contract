@@ -16,10 +16,18 @@ const { ethers, networkHelpers } = await network.getOrCreate()
 const CREATE2_DEPLOYER_RUNTIME =
   '0x7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe03601600081602082378035828234f58015156039578182fd5b8082525050506014600cf3'
 
+// Drops the trailing CBOR metadata (its hash covers every source file the
+// module imports, so comment-only edits change it without changing any opcode).
+// The last two bytes hold the metadata length, excluding those two bytes.
+const stripMetadata = (code: string): string => {
+  const metadataLength = parseInt(code.slice(-4), 16)
+  return code.slice(0, code.length - (metadataLength + 2) * 2)
+}
+
 describe('SessionKeyModule - release constants', function () {
   it('commits the init code the current source compiles to', async function () {
     const factory = await ethers.getContractFactory('SessionKeyModule')
-    expect(factory.bytecode).to.equal(SESSION_KEY_MODULE_INIT_CODE)
+    expect(stripMetadata(factory.bytecode)).to.equal(stripMetadata(SESSION_KEY_MODULE_INIT_CODE))
   })
 
   it('derives SESSION_KEY_MODULE_ADDRESS from the deployer, salt and init code', async function () {
