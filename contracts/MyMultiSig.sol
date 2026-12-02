@@ -438,6 +438,18 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
     if (txnNonce > uint96(2 ** 96 - 1000)) emit ContractEndOfLife(2 ** 96 - txnNonce - 1);
   }
 
+  /// @dev Pre-call gas guard (Safe pattern), shared by every path that
+  ///      forwards `txnGas`. EIP-150 caps a CALL at 63/64 of the remaining
+  ///      gas, so a caller supplying too little gas would starve the inner
+  ///      call, which then fails with no revert data and (with
+  ///      `requireTxSuccess` off) is logged as `TxFailure` while the nonce /
+  ///      schedule is consumed. Reverting here keeps it retryable.
+  function _requireGas(uint256 txnGas) internal view {
+    uint256 need = (txnGas * 64) / 63;
+    if (need < txnGas + 2500) need = txnGas + 2500;
+    if (gasleft() < need + 500) revert NotEnoughGas();
+  }
+
   /// @notice Shared low-level CALL wrapper: forwards `txnGas` to `to` with
   ///         `value` and `data`, then copies the full returndata into a fresh
   ///         memory buffer. Every raw call in the wallet family routes
@@ -515,6 +527,7 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   ) internal virtual returns (bool success) {
     if (!_validateSignature(to, value, data, txnGas, txnNonce, validUntil, signatures)) revert InvalidSignatures();
     _bumpNonce();
+    _requireGas(txnGas);
     uint256 gasBefore = gasleft();
     bytes memory returnData;
     (success, returnData) = _rawCall(txnGas, to, value, data);

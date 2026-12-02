@@ -799,6 +799,9 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     uint256 txnNonce,
     bytes32 txHash
   ) internal returns (bool success) {
+    // Reverts (rolling back the executed mark / allowance nonce) when the
+    // caller left too little gas, instead of letting the call starve.
+    _requireGas(txnGas);
     bytes memory returnData;
     (success, returnData) = _rawCall(txnGas, to, value, data);
     if (success) {
@@ -1401,6 +1404,7 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     // Consume `txnNonce` and every nonce below it before the call runs.
     _advanceNonceTo(uint96(txnNonce + 1));
 
+    _requireGas(txnGas);
     uint256 gasBefore = gasleft();
     bytes memory returnData;
     if (operation == 0) {
