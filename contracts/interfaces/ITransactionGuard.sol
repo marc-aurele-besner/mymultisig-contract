@@ -5,9 +5,9 @@ pragma solidity 0.8.24;
 /// @notice Pluggable guard called by `MyMultiSigExtended` before (and
 ///         optionally after) every wallet-driven and module-driven call.
 ///         `checkTransaction` MUST revert to block; any other return is
-///         treated as allowed. `checkAfterExecution` is silent — its
-///         failure is logged via `PostExecutionGuardFailed` but never
-///         reverts.
+///         treated as allowed. A `checkAfterExecution` failure is logged
+///         via `PostExecutionGuardFailed`; when the wallet set the guard
+///         with `setStrictGuard`, it reverts the whole transaction instead.
 interface ITransactionGuard {
   /// @notice Pre-call gate. Validate `(to, value, data)` and EITHER return
   ///         silently to allow OR revert to block. The wallet wraps any
@@ -16,7 +16,11 @@ interface ITransactionGuard {
   ///         SHOULD gas-limit their own work. Only a revert is meaningful.
   function checkTransaction(address to, uint256 value, bytes calldata data) external;
 
-  /// @notice Post-call audit hook. The wallet catches and ignores reverts.
-  /// @dev    Useful for accounting, analytics, alerting — never enforced.
+  /// @notice Post-call hook, run after a successful call. In the default
+  ///         mode the wallet catches a revert and logs it
+  ///         (`PostExecutionGuardFailed`); in strict mode (`setStrictGuard`)
+  ///         a revert reverts the whole transaction with
+  ///         `GuardReverted(guard, reason)`, so the guard can enforce
+  ///         post-conditions.
   function checkAfterExecution(bytes32 txHash, bool success) external;
 }

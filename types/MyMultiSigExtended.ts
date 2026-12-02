@@ -18,9 +18,9 @@ export declare namespace MyMultiSigExtended {
     }
 
   export interface MyMultiSigExtendedInterface extends Interface {
-    getFunction(nameOrSignature: "ENTRY_POINT" | "addOwner" | "advancedFeaturesEnabled" | "allowOnlyOwnerRequest" | "allowanceNonce" | "allowedTargets" | "allowedTargetsEnabled" | "approveHash" | "cancelScheduled" | "changeThreshold" | "dailySpendingLimit" | "disableAllowlist" | "disableModule" | "eip712Domain" | "enableModule" | "execTransaction(address,uint256,bytes,uint256,uint256,bytes)" | "execTransaction(address,uint256,bytes,uint256,uint256,uint256,uint8,bytes)" | "execTransaction(address,uint256,bytes,uint256,uint8,bytes)" | "execTransaction(address,uint256,bytes,uint256,uint256,uint8,bytes)" | "execTransaction(address,uint256,bytes,uint256,bytes)" | "execTransaction(address,uint256,bytes,uint256,uint256,uint256,bytes)" | "execTransactionFromModule" | "execTransactionWithSpendingAllowance" | "execute" | "executeScheduled" | "generateHash" | "generateHashOp" | "getApprovedOwners" | "getMessageHash" | "getModules" | "getOwners" | "getThreshold" | "guard" | "heartbeat" | "incrementNonce" | "isMessageSigned" | "isModule" | "isNonceUsed" | "isOwner" | "isSensitiveSelector" | "isValidSignature(bytes32,bytes)" | "isValidSignature(address,uint256,bytes,uint256,uint256,uint256,uint8,bytes)" | "isValidSignature(address,uint256,bytes,uint256,uint256,uint256,bytes)" | "markNonceAsUsed" | "minimumTransferInactiveOwnershipAfter" | "moduleNext" | "modulesHead" | "multiRequest" | "multiRequestStrict" | "name" | "nonce" | "onERC1155BatchReceived" | "onERC1155Received" | "onERC721Received" | "ownerCount" | "ownerSettings" | "removeOwner" | "replaceOwner" | "requireTxSuccess" | "revokeApproval" | "scheduleTransaction" | "scheduledReadyAt" | "scheduledValidUntil" | "sensitiveValueThreshold" | "setAllowedTarget" | "setDailySpendingLimit" | "setGuard" | "setOnlyOwnerRequest" | "setOwnerSettings" | "setRequireTxSuccess" | "setSensitiveSelector" | "setSensitiveValueThreshold" | "setTimelockDelay" | "setTokenSensitiveThreshold" | "setTransferInactiveOwnershipAfter" | "signMessage" | "spendingLimitRemaining" | "supportsInterface" | "takeOverOwnership" | "threshold" | "timelockDelay" | "tokenSensitiveThreshold" | "unsignMessage" | "userOpSigningHash" | "validateUserOp" | "version"): FunctionFragment;
+    getFunction(nameOrSignature: "ENTRY_POINT" | "addOwner" | "advancedFeaturesEnabled" | "allowOnlyOwnerRequest" | "allowanceNonce" | "allowedTargets" | "allowedTargetsEnabled" | "approveHash" | "cancelScheduled" | "changeThreshold" | "dailySpendingLimit" | "disableAllowlist" | "disableModule" | "eip712Domain" | "enableModule" | "execTransaction(address,uint256,bytes,uint256,uint256,bytes)" | "execTransaction(address,uint256,bytes,uint256,uint256,uint256,uint8,bytes)" | "execTransaction(address,uint256,bytes,uint256,uint8,bytes)" | "execTransaction(address,uint256,bytes,uint256,uint256,uint8,bytes)" | "execTransaction(address,uint256,bytes,uint256,bytes)" | "execTransaction(address,uint256,bytes,uint256,uint256,uint256,bytes)" | "execTransactionFromModule" | "execTransactionWithSpendingAllowance" | "execute" | "executeScheduled" | "generateHash" | "generateHashOp" | "getApprovedOwners" | "getMessageHash" | "getModules" | "getOwners" | "getThreshold" | "guard" | "heartbeat" | "incrementNonce" | "isMessageSigned" | "isModule" | "isNonceUsed" | "isOwner" | "isSensitiveSelector" | "isValidSignature(bytes32,bytes)" | "isValidSignature(address,uint256,bytes,uint256,uint256,uint256,uint8,bytes)" | "isValidSignature(address,uint256,bytes,uint256,uint256,uint256,bytes)" | "markNonceAsUsed" | "minimumTransferInactiveOwnershipAfter" | "moduleNext" | "modulesHead" | "multiRequest" | "multiRequestStrict" | "name" | "nonce" | "onERC1155BatchReceived" | "onERC1155Received" | "onERC721Received" | "ownerCount" | "ownerSettings" | "removeOwner" | "replaceOwner" | "requireTxSuccess" | "revokeApproval" | "scheduleTransaction" | "scheduledReadyAt" | "scheduledValidUntil" | "sensitiveValueThreshold" | "setAllowedTarget" | "setDailySpendingLimit" | "setGuard" | "setOnlyOwnerRequest" | "setOwnerSettings" | "setRequireTxSuccess" | "setSensitiveSelector" | "setSensitiveValueThreshold" | "setStrictGuard" | "setTimelockDelay" | "setTokenSensitiveThreshold" | "setTransferInactiveOwnershipAfter" | "signMessage" | "spendingLimitRemaining" | "strictGuard" | "supportsInterface" | "takeOverOwnership" | "threshold" | "timelockDelay" | "tokenSensitiveThreshold" | "unsignMessage" | "userOpSigningHash" | "validateUserOp" | "version"): FunctionFragment;
 
-    getEvent(nameOrSignatureOrTopic: "AllowedTargetSet" | "AllowlistDisabled" | "ApproveHash" | "ContractEndOfLife" | "DailySpendingLimitSet" | "EIP712DomainChanged" | "GuardSet" | "MessageSigned" | "MessageUnsigned" | "ModuleDisabled" | "ModuleEnabled" | "ModuleTransactionExecuted" | "MultiRequestExecuted" | "OwnerAdded" | "OwnerRemoved" | "PostExecutionGuardFailed" | "RequireTxSuccessSet" | "RevokeApproval" | "ScheduledTransactionCancelled" | "ScheduledTransactionExecuted" | "SensitiveSelectorSet" | "SensitiveValueThresholdSet" | "ThresholdChanged" | "TimelockDelaySet" | "TokenSensitiveThresholdSet" | "TransactionExecuted" | "TransactionExecutedOp" | "TransactionScheduled" | "TxFailure" | "TxFailureOp"): EventFragment;
+    getEvent(nameOrSignatureOrTopic: "AllowedTargetSet" | "AllowlistDisabled" | "ApproveHash" | "ContractEndOfLife" | "DailySpendingLimitSet" | "EIP712DomainChanged" | "GuardSet" | "GuardStrictModeSet" | "MessageSigned" | "MessageUnsigned" | "ModuleDisabled" | "ModuleEnabled" | "ModuleTransactionExecuted" | "MultiRequestExecuted" | "OwnerAdded" | "OwnerRemoved" | "PostExecutionGuardFailed" | "RequireTxSuccessSet" | "RevokeApproval" | "ScheduledTransactionCancelled" | "ScheduledTransactionExecuted" | "SensitiveSelectorSet" | "SensitiveValueThresholdSet" | "ThresholdChanged" | "TimelockDelaySet" | "TokenSensitiveThresholdSet" | "TransactionExecuted" | "TransactionExecutedOp" | "TransactionScheduled" | "TxFailure" | "TxFailureOp"): EventFragment;
 
     encodeFunctionData(functionFragment: 'ENTRY_POINT', values?: undefined): string;
 encodeFunctionData(functionFragment: 'addOwner', values: [AddressLike]): string;
@@ -94,11 +94,13 @@ encodeFunctionData(functionFragment: 'setOwnerSettings', values: [AddressLike, B
 encodeFunctionData(functionFragment: 'setRequireTxSuccess', values: [boolean]): string;
 encodeFunctionData(functionFragment: 'setSensitiveSelector', values: [BytesLike, boolean]): string;
 encodeFunctionData(functionFragment: 'setSensitiveValueThreshold', values: [BigNumberish]): string;
+encodeFunctionData(functionFragment: 'setStrictGuard', values: [AddressLike]): string;
 encodeFunctionData(functionFragment: 'setTimelockDelay', values: [BigNumberish]): string;
 encodeFunctionData(functionFragment: 'setTokenSensitiveThreshold', values: [AddressLike, BigNumberish]): string;
 encodeFunctionData(functionFragment: 'setTransferInactiveOwnershipAfter', values: [BigNumberish]): string;
 encodeFunctionData(functionFragment: 'signMessage', values: [BytesLike]): string;
 encodeFunctionData(functionFragment: 'spendingLimitRemaining', values: [AddressLike]): string;
+encodeFunctionData(functionFragment: 'strictGuard', values?: undefined): string;
 encodeFunctionData(functionFragment: 'supportsInterface', values: [BytesLike]): string;
 encodeFunctionData(functionFragment: 'takeOverOwnership', values: [AddressLike]): string;
 encodeFunctionData(functionFragment: 'threshold', values?: undefined): string;
@@ -181,11 +183,13 @@ decodeFunctionResult(functionFragment: 'setOwnerSettings', data: BytesLike): Res
 decodeFunctionResult(functionFragment: 'setRequireTxSuccess', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'setSensitiveSelector', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'setSensitiveValueThreshold', data: BytesLike): Result;
+decodeFunctionResult(functionFragment: 'setStrictGuard', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'setTimelockDelay', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'setTokenSensitiveThreshold', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'setTransferInactiveOwnershipAfter', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'signMessage', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'spendingLimitRemaining', data: BytesLike): Result;
+decodeFunctionResult(functionFragment: 'strictGuard', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'supportsInterface', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'takeOverOwnership', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'threshold', data: BytesLike): Result;
@@ -274,6 +278,18 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
       export type InputTuple = [guard: AddressLike];
       export type OutputTuple = [guard: string];
       export interface OutputObject {guard: string };
+      export type Event = TypedContractEvent<InputTuple, OutputTuple, OutputObject>
+      export type Filter = TypedDeferredTopicFilter<Event>
+      export type Log = TypedEventLog<Event>
+      export type LogDescription = TypedLogDescription<Event>
+    }
+
+  
+
+    export namespace GuardStrictModeSetEvent {
+      export type InputTuple = [strict: boolean];
+      export type OutputTuple = [strict: boolean];
+      export interface OutputObject {strict: boolean };
       export type Event = TypedContractEvent<InputTuple, OutputTuple, OutputObject>
       export type Filter = TypedDeferredTopicFilter<Event>
       export type Log = TypedEventLog<Event>
@@ -1168,6 +1184,14 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     
 
     
+    setStrictGuard: TypedContractMethod<
+      [guard_: AddressLike, ],
+      [void],
+      'nonpayable'
+    >
+    
+
+    
     setTimelockDelay: TypedContractMethod<
       [delay: BigNumberish, ],
       [void],
@@ -1203,6 +1227,14 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     spendingLimitRemaining: TypedContractMethod<
       [owner: AddressLike, ],
       [bigint],
+      'view'
+    >
+    
+
+    
+    strictGuard: TypedContractMethod<
+      [],
+      [boolean],
       'view'
     >
     
@@ -1642,6 +1674,11 @@ getFunction(nameOrSignature: 'setSensitiveValueThreshold'): TypedContractMethod<
       [void],
       'nonpayable'
     >;
+getFunction(nameOrSignature: 'setStrictGuard'): TypedContractMethod<
+      [guard_: AddressLike, ],
+      [void],
+      'nonpayable'
+    >;
 getFunction(nameOrSignature: 'setTimelockDelay'): TypedContractMethod<
       [delay: BigNumberish, ],
       [void],
@@ -1665,6 +1702,11 @@ getFunction(nameOrSignature: 'signMessage'): TypedContractMethod<
 getFunction(nameOrSignature: 'spendingLimitRemaining'): TypedContractMethod<
       [owner: AddressLike, ],
       [bigint],
+      'view'
+    >;
+getFunction(nameOrSignature: 'strictGuard'): TypedContractMethod<
+      [],
+      [boolean],
       'view'
     >;
 getFunction(nameOrSignature: 'supportsInterface'): TypedContractMethod<
@@ -1720,6 +1762,7 @@ getEvent(key: 'ContractEndOfLife'): TypedContractEvent<ContractEndOfLifeEvent.In
 getEvent(key: 'DailySpendingLimitSet'): TypedContractEvent<DailySpendingLimitSetEvent.InputTuple, DailySpendingLimitSetEvent.OutputTuple, DailySpendingLimitSetEvent.OutputObject>;
 getEvent(key: 'EIP712DomainChanged'): TypedContractEvent<EIP712DomainChangedEvent.InputTuple, EIP712DomainChangedEvent.OutputTuple, EIP712DomainChangedEvent.OutputObject>;
 getEvent(key: 'GuardSet'): TypedContractEvent<GuardSetEvent.InputTuple, GuardSetEvent.OutputTuple, GuardSetEvent.OutputObject>;
+getEvent(key: 'GuardStrictModeSet'): TypedContractEvent<GuardStrictModeSetEvent.InputTuple, GuardStrictModeSetEvent.OutputTuple, GuardStrictModeSetEvent.OutputObject>;
 getEvent(key: 'MessageSigned'): TypedContractEvent<MessageSignedEvent.InputTuple, MessageSignedEvent.OutputTuple, MessageSignedEvent.OutputObject>;
 getEvent(key: 'MessageUnsigned'): TypedContractEvent<MessageUnsignedEvent.InputTuple, MessageUnsignedEvent.OutputTuple, MessageUnsignedEvent.OutputObject>;
 getEvent(key: 'ModuleDisabled'): TypedContractEvent<ModuleDisabledEvent.InputTuple, ModuleDisabledEvent.OutputTuple, ModuleDisabledEvent.OutputObject>;
@@ -1772,6 +1815,10 @@ getEvent(key: 'TxFailureOp'): TypedContractEvent<TxFailureOpEvent.InputTuple, Tx
 
       'GuardSet(address)': TypedContractEvent<GuardSetEvent.InputTuple, GuardSetEvent.OutputTuple, GuardSetEvent.OutputObject>;
       GuardSet: TypedContractEvent<GuardSetEvent.InputTuple, GuardSetEvent.OutputTuple, GuardSetEvent.OutputObject>;
+    
+
+      'GuardStrictModeSet(bool)': TypedContractEvent<GuardStrictModeSetEvent.InputTuple, GuardStrictModeSetEvent.OutputTuple, GuardStrictModeSetEvent.OutputObject>;
+      GuardStrictModeSet: TypedContractEvent<GuardStrictModeSetEvent.InputTuple, GuardStrictModeSetEvent.OutputTuple, GuardStrictModeSetEvent.OutputObject>;
     
 
       'MessageSigned(bytes32)': TypedContractEvent<MessageSignedEvent.InputTuple, MessageSignedEvent.OutputTuple, MessageSignedEvent.OutputObject>;
