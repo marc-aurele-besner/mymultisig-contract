@@ -505,7 +505,8 @@ contract MultiSigHandler is Signatures {
     } else if (c.kind == Kind.SetDelegate) {
       c.a = _model[aSeed % _model.length];
       c.b = _delegates[bSeed % 2];
-      c.n = _b(n, 1 hours, 3 days);
+      // The wallet refuses an inactivity window of 7 days or less.
+      c.n = _b(n, 7 days + 1 hours, 14 days);
     }
   }
 
