@@ -262,7 +262,10 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
   // v0.3.0 view / read functions
   // ---------------------------------------------------------------------------
 
-  /// @notice Retrieves if the contract only accepts owner requests (use for UI and other integrations)
+  /// @notice Retrieves the `isOnlyOwnerRequest` flag set at construction (use for UI and other integrations).
+  /// @dev INFORMATIONAL ONLY. Nothing in this contract reads the flag to allow or reject a call, so it is an
+  ///      off-chain policy hint (an app or API may choose to honour it), NOT an on-chain access control. Do not
+  ///      rely on it as a security control: on-chain, anyone holding enough valid owner votes can execute.
   /// @return The true if the contract only accepts owner requests, false otherwise.
   function allowOnlyOwnerRequest() public view virtual returns (bool) {
     return _onlyOwnerRequest;
@@ -1526,6 +1529,17 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
   ///         2D nonce scheme (`userOp.nonce` is validated and consumed
   ///         there and is part of `userOpHash`); the wallet's own
   ///         `_txnNonce` is neither read nor bumped on this path.
+  /// @dev ERC-7562 (public bundler) compatibility: counting votes made by
+  ///      EOA ECDSA signatures or by `approveHash` reads only the wallet's
+  ///      own storage (`_approvedOwners`, `_approvedHashes`, the owner set),
+  ///      which ERC-7562 allows. The exception is an EIP-1271 vote from a
+  ///      contract owner: the wallet staticcalls that owner's
+  ///      `isValidSignature`, which runs the owner's code and reads the
+  ///      owner's storage. ERC-7562 validation rules forbid that, so public
+  ///      bundlers reject UserOps whose votes include such a vote (e.g. from
+  ///      a nested multisig). Those wallets need a private or permissive
+  ///      bundler. The vote counting is identical to `execTransaction`; this
+  ///      limit is documented, not enforced.
   function validateUserOp(
     PackedUserOperation calldata userOp,
     bytes32 userOpHash,
@@ -1545,14 +1559,27 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
   ///         pre-exec gates as every other exec path (timelock
   ///         reverse-route, guard, allowlist) and bubbles the inner revert
   ///         on failure so the EntryPoint records the op as reverted.
+  ///         On success it emits the base `TransactionExecuted` event with
+  ///         `sender` = the EntryPoint, `txnGas` = the gas forwarded to the
+  ///         call and `txnNonce` = 0 (the wallet nonce is not used on this
+  ///         path; replay protection is the EntryPoint's 2D nonce). Indexers
+  ///         can tell this path apart by `sender == ENTRY_POINT`. A failed
+  ///         call reverts, so no event is emitted for it.
+  /// @dev Not `nonReentrant`: access is limited to the EntryPoint, which
+  ///      serialises the ops of a bundle, and the wallet relies on that
+  ///      instead of its own reentrancy lock. A re-entrant call into
+  ///      `execute` from the target is rejected because the caller is then
+  ///      not the EntryPoint.
   /// @param to The address the wallet calls.
   /// @param value The wei forwarded with the call.
   /// @param data The calldata forwarded with the call.
   function execute(address to, uint256 value, bytes calldata data) external virtual {
     _requireFromEntryPoint();
     _preExecChecks(to, value, data);
-    (bool success, bytes memory returnData) = _rawCall(gasleft(), to, value, data);
+    uint256 gasForwarded = gasleft();
+    (bool success, bytes memory returnData) = _rawCall(gasForwarded, to, value, data);
     if (!success) _revertWith(returnData);
+    emit TransactionExecuted(msg.sender, to, value, data, gasForwarded, 0);
     _guardAfterRawExecution(to, value, data, 0);
   }
 
