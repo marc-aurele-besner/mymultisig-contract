@@ -235,6 +235,14 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
   /// @custom:oz-upgrades-unsafe-allow state-variable-immutable
   IEntryPoint public immutable ENTRY_POINT;
 
+  /// @dev `validUntil` of the `execTransaction` overload that takes no
+  ///      deadline (`0` = never expires). An immutable rather than a literal
+  ///      `0`: the compiler specializes a function for each call site that
+  ///      passes it a literal, which would compile a second full copy of
+  ///      `_execExtended` for that overload.
+  /// @custom:oz-upgrades-unsafe-allow state-variable-immutable
+  uint256 private immutable _NO_DEADLINE = 0;
+
   /// @notice Wallet version — same canonical value as the base wallet and
   ///         the factory, so the EIP-712 domain separator is shared; only
   ///         the typehash differs (a 7-field hash binds the `operation`
@@ -1240,7 +1248,7 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     uint8 operation,
     bytes memory signatures
   ) public payable virtual nonReentrant returns (bool success) {
-    success = _execExtended(to, value, data, txnGas, nonce(), 0, operation, signatures);
+    success = _execExtended(to, value, data, txnGas, nonce(), _NO_DEADLINE, operation, signatures);
     _emitEndOfLifeIfNear();
   }
 
