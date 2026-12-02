@@ -615,7 +615,7 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     // Mark executed BEFORE the inner call so a partial revert (rolled-back
     // storage) still blocks replays.
     _readyAt[txHash] = type(uint256).max;
-    _preExecChecksGuardQuorum(to, value, data);
+    _preExecChecksGuard(to, value, data);
     // Honored if `markNonceAsUsed(nonce)` was called between schedule and
     // execute (e.g., to invalidate a pending admin call).
     if (_noncesUsed[txnNonce]) revert NonceAlreadyUsed();
@@ -972,7 +972,7 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
   ///      with the EVM-level revert.
   function _preExecChecks(address to, uint256 value, bytes memory data) internal virtual {
     _preExecChecksTimelock(to, value, data);
-    _preExecChecksGuardQuorum(to, value, data);
+    _preExecChecksGuard(to, value, data);
   }
 
   /// @dev Timelock reverse-route. Sensitive calls must go through
@@ -993,32 +993,20 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     if (_isSensitive(to, value, data)) revert SensitiveCallRequiresDelay(to, _selectorOf(data), value);
   }
 
-  /// @dev Guard + built-in allowlist for the module path. Guard reverts are
-  ///      wrapped as `GuardReverted(guard, reason)`. Module calls never
-  ///      target the wallet itself (see `execTransactionFromModule`), and
-  ///      the guard sees every one of them: modules have no owner quorum or
-  ///      timelock, so they get no `setGuard` recovery bypass.
+  /// @dev Guard + built-in allowlist, run on every exec path (`_execExtended`,
+  ///      `executeScheduled`, the allowance path, `execute`, batch inner
+  ///      calls and `execTransactionFromModule`). Guard reverts are wrapped
+  ///      as `GuardReverted(guard, reason)`. The `setGuard` self-call skips
+  ///      `guard.checkTransaction`: it is the recovery path for a guard that
+  ///      always reverts (buggy, self-destructed, paused or malicious), so it
+  ///      must not depend on the guard it replaces. It stays behind the owner
+  ///      quorum, the timelock (when a delay is set) and the allowlist. The
+  ///      module path never reaches that skip: `execTransactionFromModule`
+  ///      rejects every call to the wallet itself before this check, so the
+  ///      guard sees every module call.
   function _preExecChecksGuard(address to, uint256 value, bytes memory data) internal virtual {
-    _checkGuardAndAllowlist(to, value, data, false);
-  }
-
-  /// @dev Same checks for the owner-quorum paths (`_execExtended`,
-  ///      `executeScheduled`, `execute`, batch inner calls). The `setGuard`
-  ///      self-call skips `guard.checkTransaction` here: it is the recovery
-  ///      path for a guard that always reverts (buggy, self-destructed,
-  ///      paused or malicious), so it must not depend on the guard it
-  ///      replaces. It stays behind the owner quorum, the timelock (when a
-  ///      delay is set) and the allowlist.
-  function _preExecChecksGuardQuorum(address to, uint256 value, bytes memory data) internal virtual {
-    _checkGuardAndAllowlist(to, value, data, true);
-  }
-
-  function _checkGuardAndAllowlist(address to, uint256 value, bytes memory data, bool allowGuardReset) private {
     address guardContract = _guard;
-    if (
-      guardContract != address(0) &&
-      !(allowGuardReset && to == address(this) && _selectorOf(data) == this.setGuard.selector)
-    ) {
+    if (guardContract != address(0) && !(to == address(this) && _selectorOf(data) == this.setGuard.selector)) {
       try ITransactionGuard(guardContract).checkTransaction(to, value, data) {} catch (bytes memory reason) {
         revert GuardReverted(guardContract, reason);
       }
