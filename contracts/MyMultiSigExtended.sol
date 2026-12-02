@@ -82,6 +82,10 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
   ///      (`transfer`, `transferFrom`, `approve`, `increaseAllowance`) to
   ///      that token is sensitive. `0` = every amount is sensitive.
   mapping(address => uint256) internal _tokenSensitiveThreshold;
+  /// @dev Strict guard mode, set by `setStrictGuard` and cleared by
+  ///      `setGuard`: when true, a reverting `checkAfterExecution` reverts
+  ///      the whole transaction.
+  bool internal _strictGuard;
 
   /// @dev Transient-storage slot set by `executeScheduled` while it runs a
   ///      scheduled payload, so the inner calls of a scheduled batch skip
@@ -176,6 +180,9 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
   event ScheduledTransactionCancelled(bytes32 indexed txHash, address indexed canceller);
 
   event GuardSet(address indexed guard);
+  /// @notice Emitted with every `GuardSet`: `true` when the guard was set by
+  ///         `setStrictGuard`, `false` when set by `setGuard`.
+  event GuardStrictModeSet(bool strict);
   event PostExecutionGuardFailed(address indexed guard, bytes reason);
   event AllowedTargetSet(address indexed target, bool allowed);
   event AllowlistDisabled();
@@ -207,6 +214,10 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     address entryPoint_
   ) MyMultiSig(name_, owners_, threshold_) {
     _onlyOwnerRequest = isOnlyOwnerRequest_;
+    // Floor of the inactivity window: `setOwnerSettings` only accepts a
+    // window longer than this, and `setTransferInactiveOwnershipAfter`
+    // never sets it below 7 days.
+    _minimumTransferInactiveOwnershipAfter = 7 days;
 
     // The default sensitive-selector set lives in code — see
     // `_isDefaultSensitiveSelector`. Once `_timelockDelay` is non-zero,
@@ -230,6 +241,14 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
   ///         same on every EVM chain.
   /// @custom:oz-upgrades-unsafe-allow state-variable-immutable
   IEntryPoint public immutable ENTRY_POINT;
+
+  /// @dev `validUntil` of the `execTransaction` overload that takes no
+  ///      deadline (`0` = never expires). An immutable rather than a literal
+  ///      `0`: the compiler specializes a function for each call site that
+  ///      passes it a literal, which would compile a second full copy of
+  ///      `_execExtended` for that overload.
+  /// @custom:oz-upgrades-unsafe-allow state-variable-immutable
+  uint256 private immutable _NO_DEADLINE = 0;
 
   /// @notice Wallet version — same canonical value as the base wallet and
   ///         the factory, so the EIP-712 domain separator is shared; only
@@ -393,6 +412,18 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     _ownersOrDelegates[delegatee] = true;
   }
 
+  /// @notice Marks the calling owner as active by bumping their
+  ///         `lastAction`, which restarts the inactivity window that
+  ///         `takeOverOwnership` checks. Votes recorded on-chain
+  ///         (`approveHash`, `execTransaction`, `scheduleTransaction`)
+  ///         already bump it; an owner who only votes through ERC-4337
+  ///         UserOps or EIP-1271 message signatures (both validated by
+  ///         view code that cannot write) calls this to stay active.
+  function heartbeat() external virtual {
+    if (!isOwner(msg.sender)) revert OwnerIsNotAnOwner();
+    _recordOwnerApproval(msg.sender);
+  }
+
   function takeOverOwnership(address owner) external virtual {
     if (!isOwner(owner)) revert OwnerIsNotAnOwner();
     OwnerSettings memory tempOwnerSettings = _ownerSettings[owner];
@@ -458,6 +489,7 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
       sel == bytes4(keccak256('setSensitiveSelector(bytes4,bool)')) ||
       sel == bytes4(keccak256('setTokenSensitiveThreshold(address,uint256)')) ||
       sel == bytes4(keccak256('setGuard(address)')) ||
+      sel == bytes4(keccak256('setStrictGuard(address)')) ||
       sel == bytes4(keccak256('setAllowedTarget(address,bool)')) ||
       sel == bytes4(keccak256('disableAllowlist()')) ||
       sel == bytes4(keccak256('setDailySpendingLimit(address,uint256)')) ||
@@ -599,7 +631,7 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     // Mark executed BEFORE the inner call so a partial revert (rolled-back
     // storage) still blocks replays.
     _readyAt[txHash] = type(uint256).max;
-    _preExecChecksGuardQuorum(to, value, data);
+    _preExecChecksGuard(to, value, data);
     // Honored if `markNonceAsUsed(nonce)` was called between schedule and
     // execute (e.g., to invalidate a pending admin call).
     if (_noncesUsed[txnNonce]) revert NonceAlreadyUsed();
@@ -646,9 +678,39 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     return _allowedTargetsEnabled;
   }
 
+  /// @notice Whether the guard runs in strict mode: a reverting
+  ///         `checkAfterExecution` reverts the whole transaction with
+  ///         `GuardReverted`. Off by default, where the failure is only
+  ///         logged via `PostExecutionGuardFailed`.
+  function strictGuard() public view virtual returns (bool) {
+    return _strictGuard;
+  }
+
+  /// @notice Sets the guard in the default mode (post-execution failures
+  ///         are logged, never reverted) and leaves strict mode.
+  ///         `setGuard(address(0))` removes the guard and needs nothing
+  ///         from it: the call skips `checkTransaction` (see
+  ///         `_preExecChecksGuard`) and the post-execution hook only runs
+  ///         while a guard is set, so a guard that always reverts can
+  ///         always be removed, in strict mode too.
   function setGuard(address guard_) public virtual onlyThis {
+    _setGuard(guard_, false);
+  }
+
+  /// @notice Sets `guard_` in strict mode: a reverting `checkAfterExecution`
+  ///         reverts the whole transaction, so the guard can enforce
+  ///         post-conditions. Unlike `setGuard`, the current guard's
+  ///         `checkTransaction` still runs on this call.
+  function setStrictGuard(address guard_) public virtual onlyThis {
+    if (guard_ == address(0)) revert GuardIsZeroAddress();
+    _setGuard(guard_, true);
+  }
+
+  function _setGuard(address guard_, bool strict) private {
     _guard = guard_;
+    _strictGuard = strict;
     emit GuardSet(guard_);
+    emit GuardStrictModeSet(strict);
   }
 
   function setAllowedTarget(address target, bool allowed) public virtual onlyThis {
@@ -788,7 +850,7 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
   ///      payload-carrying revert bubbles up and rolls the whole call back,
   ///      an empty failure reverts `TxSuccessRequired` when
   ///      `requireTxSuccess()` is on and otherwise emits `TxFailure`
-  ///      (+ the silent post-exec guard hook on success). `txHash` is
+  ///      (+ the post-exec guard hook on success). `txHash` is
   ///      the EIP-712 hash the transaction was signed over, forwarded to the
   ///      post-exec guard.
   function _runLoggedCall(
@@ -931,7 +993,7 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
   // v0.4.0 — _execTransaction orchestrator + per-feature pre/post hooks
   // ---------------------------------------------------------------------------
 
-  /// @notice Orchestrator override: pre-checks → base path → post-check (silent).
+  /// @notice Orchestrator override: pre-checks → base path → post-check.
   ///         The post-check receives the base wallet's 6-field EIP-712 hash —
   ///         the exact hash the owners signed — so guards can correlate
   ///         `checkTransaction` and `checkAfterExecution` by hash. On this
@@ -956,7 +1018,7 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
   ///      with the EVM-level revert.
   function _preExecChecks(address to, uint256 value, bytes memory data) internal virtual {
     _preExecChecksTimelock(to, value, data);
-    _preExecChecksGuardQuorum(to, value, data);
+    _preExecChecksGuard(to, value, data);
   }
 
   /// @dev Timelock reverse-route. Sensitive calls must go through
@@ -977,32 +1039,20 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     if (_isSensitive(to, value, data)) revert SensitiveCallRequiresDelay(to, _selectorOf(data), value);
   }
 
-  /// @dev Guard + built-in allowlist for the module path. Guard reverts are
-  ///      wrapped as `GuardReverted(guard, reason)`. Module calls never
-  ///      target the wallet itself (see `execTransactionFromModule`), and
-  ///      the guard sees every one of them: modules have no owner quorum or
-  ///      timelock, so they get no `setGuard` recovery bypass.
+  /// @dev Guard + built-in allowlist, run on every exec path (`_execExtended`,
+  ///      `executeScheduled`, the allowance path, `execute`, batch inner
+  ///      calls and `execTransactionFromModule`). Guard reverts are wrapped
+  ///      as `GuardReverted(guard, reason)`. The `setGuard` self-call skips
+  ///      `guard.checkTransaction`: it is the recovery path for a guard that
+  ///      always reverts (buggy, self-destructed, paused or malicious), so it
+  ///      must not depend on the guard it replaces. It stays behind the owner
+  ///      quorum, the timelock (when a delay is set) and the allowlist. The
+  ///      module path never reaches that skip: `execTransactionFromModule`
+  ///      rejects every call to the wallet itself before this check, so the
+  ///      guard sees every module call.
   function _preExecChecksGuard(address to, uint256 value, bytes memory data) internal virtual {
-    _checkGuardAndAllowlist(to, value, data, false);
-  }
-
-  /// @dev Same checks for the owner-quorum paths (`_execExtended`,
-  ///      `executeScheduled`, `execute`, batch inner calls). The `setGuard`
-  ///      self-call skips `guard.checkTransaction` here: it is the recovery
-  ///      path for a guard that always reverts (buggy, self-destructed,
-  ///      paused or malicious), so it must not depend on the guard it
-  ///      replaces. It stays behind the owner quorum, the timelock (when a
-  ///      delay is set) and the allowlist.
-  function _preExecChecksGuardQuorum(address to, uint256 value, bytes memory data) internal virtual {
-    _checkGuardAndAllowlist(to, value, data, true);
-  }
-
-  function _checkGuardAndAllowlist(address to, uint256 value, bytes memory data, bool allowGuardReset) private {
     address guardContract = _guard;
-    if (
-      guardContract != address(0) &&
-      !(allowGuardReset && to == address(this) && _selectorOf(data) == this.setGuard.selector)
-    ) {
+    if (guardContract != address(0) && !(to == address(this) && _selectorOf(data) == this.setGuard.selector)) {
       try ITransactionGuard(guardContract).checkTransaction(to, value, data) {} catch (bytes memory reason) {
         revert GuardReverted(guardContract, reason);
       }
@@ -1010,7 +1060,8 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     if (_allowedTargetsEnabled && to != address(this) && !_allowedTargets[to]) revert TargetNotAllowed(to);
   }
 
-  /// @dev Silent post-execution hook (failure logged, never reverts).
+  /// @dev Post-execution hook: a guard failure is logged, or reverts the
+  ///      transaction in strict mode (see `_guardCheckAfterExecution`).
   ///      `txHash` is the EIP-712 hash the executed transaction was signed
   ///      over (the 7-field op hash on the extended path, the 6-field base
   ///      hash on the base path, the allowance hash on the allowance path),
@@ -1022,10 +1073,12 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     }
   }
 
-  /// @dev Shared silent `checkAfterExecution` call: a guard revert is logged
-  ///      via `PostExecutionGuardFailed` but never bubbles.
+  /// @dev Shared `checkAfterExecution` call: a guard revert reverts the
+  ///      whole transaction with `GuardReverted` in strict mode, and is
+  ///      otherwise logged via `PostExecutionGuardFailed`.
   function _guardCheckAfterExecution(address guardContract, bytes32 txHash) internal {
     try ITransactionGuard(guardContract).checkAfterExecution(txHash, true) {} catch (bytes memory reason) {
+      if (_strictGuard) revert GuardReverted(guardContract, reason);
       emit PostExecutionGuardFailed(guardContract, reason);
     }
   }
@@ -1236,7 +1289,7 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     uint8 operation,
     bytes memory signatures
   ) public payable virtual nonReentrant returns (bool success) {
-    success = _execExtended(to, value, data, txnGas, nonce(), 0, operation, signatures);
+    success = _execExtended(to, value, data, txnGas, nonce(), _NO_DEADLINE, operation, signatures);
     _emitEndOfLifeIfNear();
   }
 
@@ -1416,7 +1469,7 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     if (success) {
       emit TransactionExecuted(msg.sender, to, value, data, txnGas, txnNonce);
       emit TransactionExecutedOp(msg.sender, to, value, data, txnGas, txnNonce, operation);
-      // Silent post-exec guard hook, keyed by the exact 7-field hash the
+      // Post-exec guard hook, keyed by the exact 7-field hash the
       // owners signed so guards can correlate pre/post by hash.
       _postExecChecks(txHash);
     } else if (returnData.length > 0) {

@@ -7,8 +7,11 @@ import '../interfaces/ITransactionGuard.sol';
 /// @notice Test fixture: behaves differently per `mode` so the Hardhat suite
 ///         can exercise each guard-revert path:
 ///           - `0` (default): pass-through.
+///           - `1` / `2`: `checkTransaction` reverts (with a reason / empty).
+///           - `3`: `checkAfterExecution` reverts.
+///           - `4`: both hooks revert.
 contract MockGuard is ITransactionGuard {
-  uint8 public mode; // 0 = pass, 1 = revert with a reason, 2 = revert with empty data
+  uint8 public mode; // see the contract NatSpec
   address public lastTo;
   uint256 public lastValue;
   bytes public lastData;
@@ -26,7 +29,7 @@ contract MockGuard is ITransactionGuard {
     lastTo = to;
     lastValue = value;
     lastData = data;
-    if (mode == 1) {
+    if (mode == 1 || mode == 4) {
       revert('MockGuard: explicit reject');
     } else if (mode == 2) {
       assembly {
@@ -39,7 +42,7 @@ contract MockGuard is ITransactionGuard {
     checkAfterExecutionCalls++;
     lastTxHash = txHash;
     lastSuccess = success;
-    if (mode == 3) {
+    if (mode == 3 || mode == 4) {
       revert('MockGuard: post-exec failure');
     }
   }

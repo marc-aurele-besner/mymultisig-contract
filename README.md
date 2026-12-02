@@ -110,7 +110,7 @@ wallet.executeScheduled(target, 0, addOwnerCalldata, gas, nonce, validUntil, sig
 
 ### 2. 🛡️ Transaction guard + built-in allowlist
 
-Pluggable `ITransactionGuard` (pre-call `checkTransaction` + silent post-call `checkAfterExecution`). Reverts are wrapped into `GuardReverted(guard, reason)`. A built-in target allowlist is also available for off-chain / no-guard use.
+Pluggable `ITransactionGuard` (pre-call `checkTransaction` + post-call `checkAfterExecution`). Reverts are wrapped into `GuardReverted(guard, reason)`. A built-in target allowlist is also available for off-chain / no-guard use.
 
 ```solidity
 wallet.execTransaction(address(wallet), 0,
@@ -119,7 +119,7 @@ wallet.execTransaction(address(wallet), 0,
     abi.encodeWithSignature("setAllowedTarget(address,bool)", safeTarget, true), gas, sigs);
 ```
 
-**Gotchas:** the allowlist is OFF until the first `setAllowedTarget(...)` flips it on. Calls to the wallet itself are exempt, so admin functions (`disableAllowlist`, owner and threshold changes, ...) stay reachable; the guard still sees them. Guard + allowlist apply inside `multiRequest*` (per inner call) and `execTransactionFromModule`. `checkAfterExecution` failures are NEVER reverts.
+**Gotchas:** the allowlist is OFF until the first `setAllowedTarget(...)` flips it on. Calls to the wallet itself are exempt, so admin functions (`disableAllowlist`, owner and threshold changes, ...) stay reachable; the guard still sees them. Guard + allowlist apply inside `multiRequest*` (per inner call) and `execTransactionFromModule`. By default a `checkAfterExecution` failure is only logged (`PostExecutionGuardFailed`). Set the guard with `setStrictGuard(guard)` instead of `setGuard(guard)` to make it revert the whole transaction (`GuardReverted`) on every path that runs it: `execTransaction`, `executeScheduled`, the allowance path, `execTransactionFromModule` and ERC-4337 `execute` (a batch is checked once, after its last inner call). `setGuard(address(0))` removes the guard and leaves strict mode even when the guard reverts on every call; `setGuard(guard)` keeps the guard but leaves strict mode.
 
 ### 3. 💸 Per-owner daily spending allowance
 
