@@ -18,7 +18,7 @@ jobs:
           node-version: 22
       - uses: actions/setup-python@v6
         with:
-          python-version: '3.12'
+          python-version: '3.15'
       - name: Install Foundry (crytic-compile calls forge because foundry.toml exists)
         uses: onbjerg/foundry-toolchain@v1
         with:
