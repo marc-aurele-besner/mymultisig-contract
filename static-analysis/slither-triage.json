@@ -1,0 +1,70 @@
+{
+  "_comment": "High/Medium Slither findings on main as of the day this gate was added. scripts/slither_check.py fails on any High/Medium finding not listed here. status: false-positive (not a flaw), accepted (a real property we keep, with the reason), reported (a real issue handed to the maintainers, not fixed by this change).",
+  "findings": [
+    {
+      "key": "arbitrary-send-eth: MyMultiSigExtended._payPrefund(uint256) sends eth to arbitrary user",
+      "status": "false-positive",
+      "reason": "Only reached from validateUserOp, which runs _requireFromEntryPoint() first, so the recipient is always the immutable ENTRY_POINT."
+    },
+    {
+      "key": "incorrect-equality: MyMultiSigExtended._rolloverIfNeeded(address) uses a dangerous strict equality:",
+      "status": "false-positive",
+      "reason": "lastReset == 0 is the 'never reset' sentinel on a mapping slot, not a balance or timestamp equality an attacker can steer."
+    },
+    {
+      "key": "incorrect-equality: MyMultiSigExtended.spendingLimitRemaining(address) uses a dangerous strict equality:",
+      "status": "false-positive",
+      "reason": "lastReset == 0 is the 'never reset' sentinel on a mapping slot."
+    },
+    {
+      "key": "incorrect-equality: MyMultiSigExtended.scheduleTransaction(address,uint256,bytes,uint256,uint256,uint256,bytes) uses a dangerous strict equality:",
+      "status": "false-positive",
+      "reason": "readyAt == 0 is the 'not scheduled' sentinel on a mapping slot, used to reject double scheduling."
+    },
+    {
+      "key": "reentrancy-no-eth: Reentrancy in MyMultiSigExtended.execTransactionWithSpendingAllowance(address,uint256,bytes,uint256,uint256,bytes):",
+      "status": "accepted",
+      "reason": "Function is nonReentrant and the allowance nonce is bumped before the call; the daily spend is committed after a successful call, so only a read-only view (spendingLimitRemaining) can be stale during the inner call."
+    },
+    {
+      "key": "uninitialized-local: MyMultiSig._validateSignatureForHash(bytes32,uint256,bytes).counted is a local variable never initialized",
+      "status": "false-positive",
+      "reason": "Loop counter that intentionally starts at the zero default."
+    },
+    {
+      "key": "uninitialized-local: MyMultiSigExtended._isSensitive(address,uint256,bytes).total is a local variable never initialized",
+      "status": "false-positive",
+      "reason": "Accumulator that intentionally starts at the zero default."
+    },
+    {
+      "key": "uninitialized-local: MyMultiSigExtended.getModules().count is a local variable never initialized",
+      "status": "false-positive",
+      "reason": "Counter that intentionally starts at the zero default."
+    },
+    {
+      "key": "uninitialized-local: MyMultiSig._checkSignatures(bytes32,uint256,bytes).counted is a local variable never initialized",
+      "status": "false-positive",
+      "reason": "Loop counter that intentionally starts at the zero default."
+    },
+    {
+      "key": "unused-return: MyMultiSig._validateVote(bytes32,address,bytes) ignores return value by (recovered,err,None) = ECDSA.tryRecover(txHash,sig)",
+      "status": "false-positive",
+      "reason": "Only the third return value (the s/r detail) is unused; recovered and err are both checked."
+    },
+    {
+      "key": "unused-return: MyMultiSigExtended._recoverSigner(bytes,bytes32) ignores return value by (recovered,err,None) = ECDSA.tryRecover(txHash,sig)",
+      "status": "false-positive",
+      "reason": "Only the third return value is unused; err decides whether recovered or address(0) is returned."
+    },
+    {
+      "key": "locked-ether: Contract locking ether found: Contract MyMultiSigFactory",
+      "status": "reported",
+      "reason": "Real: every create* function on MyMultiSigFactory is payable but forwards no value and the factory has no withdraw, so ETH sent with a create call is stuck. Left unfixed here (no contract changes in this PR); raised with the maintainers."
+    },
+    {
+      "key": "reentrancy-no-eth: Reentrancy in SessionKeyModule.executeWithSessionKey(address,address,uint256,bytes):",
+      "status": "accepted",
+      "reason": "nonReentrant, and the budget is charged before the call; the post-call write only refunds a failed call, so a reentrant spend can never exceed the budget."
+    }
+  ]
+}
