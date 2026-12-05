@@ -35,7 +35,13 @@ FILTER = 'node_modules|lib/|contracts/test|contracts/mocks'
 
 
 def key_of(detector):
-    first = detector['description'].strip().splitlines()[0]
+    lines = detector['description'].strip().splitlines()
+    first = lines[0]
+    # Some detectors open with a generic header and name the subject on the
+    # next line (locked-ether: "Contract locking ether found:"); keep that line.
+    if first.rstrip().endswith(':') and len(lines) > 1 and detector['check'] == 'locked-ether':
+        first = f'{first} {lines[1].strip()}'
+        first = first.split(' has payable functions')[0]
     first = re.sub(r'\s*\(contracts/[^)]*#\d+(-\d+)?\)', '', first)
     return f"{detector['check']}: {first}"
 

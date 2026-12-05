@@ -57,7 +57,7 @@
       "reason": "Only the third return value is unused; err decides whether recovered or address(0) is returned."
     },
     {
-      "key": "locked-ether: Contract locking ether found:",
+      "key": "locked-ether: Contract locking ether found: Contract MyMultiSigFactory",
       "status": "reported",
       "reason": "Real: every create* function on MyMultiSigFactory is payable but forwards no value and the factory has no withdraw, so ETH sent with a create call is stuck. Left unfixed here (no contract changes in this PR); raised with the maintainers."
     },
