@@ -49,7 +49,6 @@ def key_of(detector):
 def run_slither(target, out):
     cmd = [
         'slither', target,
-        '--compile-force-framework', 'solc',  # foundry.toml would make crytic-compile call forge
         '--solc-remaps', REMAPS,
         '--solc-args', SOLC_ARGS,
         '--filter-paths', FILTER,
