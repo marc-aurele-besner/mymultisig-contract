@@ -213,10 +213,17 @@ Existing v0.4.0 `MyMultiSigExtended` signatures do **not** validate on v0.5.0 wa
 Constructor signature: `new MyMultiSigExtended(name, owners, threshold, isOnlyOwnerRequest, entryPoint)`. Bundler flow:
 
 1. Bundler calls `EntryPoint.handleOps([userOp], beneficiary)`.
-2. EntryPoint calls the wallet's `validateUserOp(PackedUserOperation, bytes32 userOpHash, uint256 missingAccountFunds)`. Returns `0` on success / `1` (`SIG_VALIDATION_FAILED`) on failure. Requires `msg.sender == ENTRY_POINT`, `userOp.sender == address(this)`, `operation == 0`, `userOp.nonce == _txnNonce`, and threshold reached via the same signature-validation path used by `execTransaction`.
-3. EntryPoint funds execution and calls `executeUserOp(PackedUserOperation)`, which reconstructs the inner call from `userOp.callData = abi.encode(address to, uint256 value, bytes data, uint256 gas, uint256 validUntil, uint8 operation)` and runs it through the gated `_execExtended` path.
+2. EntryPoint calls the wallet's `validateUserOp(PackedUserOperation, bytes32 userOpHash, uint256 missingAccountFunds)`. Requires `msg.sender == ENTRY_POINT`. Counts owner votes over `userOpSigningHash(userOpHash)` (the EIP-191 wrap of `userOpHash`) with the same vote counting as `execTransaction`, returns `0` on success / `1` (`SIG_VALIDATION_FAILED`) on failure, and pays `missingAccountFunds` to the EntryPoint. Replay protection is the EntryPoint's 2D nonce; the wallet's own nonce is not used.
+3. EntryPoint calls `execute(address to, uint256 value, bytes data)` with `userOp.callData = abi.encodeCall(execute, (to, value, data))`. It runs the same pre-exec gates as every other path (timelock reverse-route, guard, allowlist) and bubbles an inner revert.
 
-Paymaster support drops out naturally: a paymaster can pre-fund via `EntryPoint.depositTo(address(this))`; bundlers assemble UserOps with `paymasterAndData != 0` and the wallet's `validateUserOp` is permissive on value-funded flows.
+Paymaster support drops out naturally: a paymaster can pre-fund via `EntryPoint.depositTo(address(this))`.
+
+**Limits an integrator must know:**
+
+- **Contract owners and public bundlers.** Counting votes made by EOA ECDSA signatures or by `approveHash` reads only the wallet's own storage (`_approvedOwners`, `_approvedHashes`, the owner set), which [ERC-7562](https://eips.ethereum.org/EIPS/eip-7562) allows. The exception is an EIP-1271 vote from a contract owner: the wallet staticcalls that owner's `isValidSignature`, which runs the owner's code and reads the owner's storage. ERC-7562 forbids that, so public bundlers reject UserOps whose votes include such a vote (for example from a nested multisig). Those wallets work only with a private or permissive bundler. Votes given by EOA ECDSA signatures or by `approveHash` are not affected by this limit. The vote counting is deliberately the same as `execTransaction`; the limit is documented, not enforced on-chain.
+- **Indexing `execute`.** A successful `execute` emits the base `TransactionExecuted` event with `sender` = the EntryPoint, `txnGas` = the gas forwarded to the call and `txnNonce` = `0` (the wallet nonce is not used on this path). Filter on `sender == ENTRY_POINT` to tell it from `execTransaction`. A failed call reverts, so no event is emitted for it. The EntryPoint's own `UserOperationEvent` still carries the op hash, nonce and gas accounting.
+- **Reentrancy.** `execute` is not `nonReentrant`: it relies on the EntryPoint (the only allowed caller) to serialise ops. A target that calls back into `execute` is rejected because it is not the EntryPoint.
+- **`allowOnlyOwnerRequest()` is not a security control.** It returns the `isOnlyOwnerRequest` flag set at construction and nothing on-chain reads it. It is an off-chain policy hint (enforced, if at all, by an app or API). On-chain, anyone who holds enough valid owner votes can execute.
 
 ### 3. 🌐 CREATE2 deterministic wallets
 
