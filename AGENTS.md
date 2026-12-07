@@ -10,6 +10,7 @@ Multi-signature wallet smart contracts for [mymultisig.app](https://mymultisig.a
 | Test (Hardhat, primary suite) | `npx hardhat test` |
 | Test (Foundry) | `forge test` |
 | Gas snapshot | `forge snapshot` |
+| Static analysis | `python3 scripts/slither_check.py` (Slither + solc 0.8.24; fails on a High/Medium finding missing from `static-analysis/slither-triage.json`) |
 | Regenerate committed ABI + types | `yarn build` |
 | Coverage | `yarn coverage` (hardhat) / `yarn coverage-foundry` |
 | Format contracts | `yarn prettier-contracts` |
