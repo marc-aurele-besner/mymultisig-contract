@@ -830,7 +830,8 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   }
 
   /// @notice Performs the bookkeeping that `_checkSignatures` skipped: marks
-  ///         the (nonce, owner) slot consumed and bumps `lastAction` via
+  ///         the (nonce, owner) slot consumed — the slot key packs the full
+  ///         160-bit owner address above the 96-bit nonce — and bumps `lastAction` via
   ///         `_recordOwnerApproval`. Only called from `_validateSignature`.
   ///         Returns whether the vote was valid (mirrors `_validateVote`).
   function _recordVote(
@@ -838,7 +839,7 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
     uint256 txnNonce,
     address owner
   ) internal virtual returns (bool) {
-    uint256 ownerNonce = uint256(uint96(txnNonce)) + uint256(uint160(owner) << 96);
+    uint256 ownerNonce = (uint256(uint160(owner)) << 96) | uint256(uint96(txnNonce));
     if (_ownerNonceSigned[ownerNonce]) return false;
     _ownerNonceSigned[ownerNonce] = true;
     _recordOwnerApproval(owner);
