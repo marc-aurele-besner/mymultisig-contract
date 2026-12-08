@@ -38,6 +38,10 @@ abstract contract MyMultiSigFactorable {
   /// @dev Reverse lookup populated alongside `_multiSigCreationType[index]`
   ///      so callers can resolve a wallet address back to its kind.
   mapping(address => MyMultiSigFactorableModels.CreationType) private _creationTypeByAddress;
+  /// @dev Membership flag written once in `_recordMultiSig`. Lets clients
+  ///      tell a SIMPLE wallet from this factory apart from an address the
+  ///      factory never deployed (both map to enum value 0 above).
+  mapping(address => bool) private _isFromFactory;
 
   event MyMultiSigCreated(
     address indexed creator,
@@ -118,8 +122,17 @@ abstract contract MyMultiSigFactorable {
     return _multiSigCreationType[index];
   }
 
-  /// @notice Returns the creation type for a wallet address, or `SIMPLE` if
-  ///         the address was never recorded by this factory.
+  /// @notice `true` iff `contractAddress` was deployed and recorded by this
+  ///         factory via one of the six `create*` functions.
+  function isFromFactory(address contractAddress) public view returns (bool) {
+    return _isFromFactory[contractAddress];
+  }
+
+  /// @notice Returns the creation type for a wallet address.
+  /// @dev    Only meaningful when `isFromFactory(contractAddress)` is `true`.
+  ///         An address this factory never deployed also returns `SIMPLE`
+  ///         (enum value 0), so do not read `SIMPLE` as "from this factory"
+  ///         without checking `isFromFactory` first.
   function creationTypeOf(address contractAddress) public view returns (MyMultiSigFactorableModels.CreationType) {
     return _creationTypeByAddress[contractAddress];
   }
@@ -128,6 +141,9 @@ abstract contract MyMultiSigFactorable {
   ///         wallet — i.e. anything that is `MyMultiSigExtended`.
   /// @dev    Advanced subclasses `MyMultiSigExtended`, so both count as
   ///         Extended here. For finer-grained queries use `creationTypeOf`.
+  ///         Only meaningful when `isFromFactory(contractAddress)` is `true`;
+  ///         an address this factory never deployed returns `false`, which
+  ///         is not the same as "a SIMPLE wallet from this factory".
   function isExtended(address contractAddress) public view returns (bool) {
     MyMultiSigFactorableModels.CreationType kind = _creationTypeByAddress[contractAddress];
     return
@@ -156,6 +172,7 @@ abstract contract MyMultiSigFactorable {
     _multiSigIndexByCreator[msg.sender][creatorCount] = count;
     _multiSigCreationType[count] = kind;
     _creationTypeByAddress[contractAddress] = kind;
+    _isFromFactory[contractAddress] = true;
     unchecked {
       _multiSigCreatorCount[msg.sender] = creatorCount + 1;
       if (kind == MyMultiSigFactorableModels.CreationType.SIMPLE) _simpleCount++;
