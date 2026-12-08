@@ -57,6 +57,13 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   ///         `uint256 validUntil` deadline so signatures carry an explicit
   ///         expiry. `validUntil == 0` means "no expiry" (matches Safe's
   ///         convention).
+  /// @dev The type string below declares `uint96 nonce`, but `generateHash`
+  ///      takes the nonce as a `uint256` and `abi.encode`s it as a full
+  ///      32-byte word. For any value below 2**96 (every real nonce, since
+  ///      `_txnNonce` is a `uint96`) that word is identical to the EIP-712
+  ///      encoding of a `uint96`, so signatures over the declared type match.
+  ///      The string must stay as-is: changing it changes the typehash and
+  ///      invalidates every existing signature.
   bytes32 private constant _TRANSACTION_TYPEHASH =
     keccak256('Transaction(address to,uint256 value,bytes data,uint256 gas,uint96 nonce,uint256 validUntil)');
 
@@ -234,7 +241,7 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   }
 
   /// @notice Retrieves the last txn nonce used
-  /// @return The txn nonce value as a uint16.
+  /// @return The txn nonce value as a uint96.
   function nonce() public view virtual returns (uint96) {
     return _txnNonce;
   }
@@ -953,9 +960,18 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
     address owner;
     bytes sig;
   }
-  ///         with a fixed gas stipend and returns whether the magic value
-  ///         came back. Returns false on any failure path: revert, OOG,
-  ///         short returndata, or non-matching magic.
+
+  /// @notice Checks a contract owner's EIP-1271 signature by calling
+  ///         `signer.isValidSignature(hash, sig)` via `staticcall`.
+  /// @dev The call forwards a fixed gas stipend (`_ERC1271_GAS_STIPEND`) and
+  ///      returns whether the 32-byte return value equals the right-padded
+  ///      EIP-1271 magic value (`_ERC1271_MAGIC`). Returns false on any
+  ///      failure path: revert, out of gas, short returndata, or
+  ///      non-matching magic. It never reverts on a misbehaving `signer`.
+  /// @param signer The contract owner expected to validate the signature.
+  /// @param hash The EIP-712 hash that was signed.
+  /// @param sig The signature bytes forwarded verbatim to `signer`.
+  /// @return True if `signer` returned the EIP-1271 magic value.
   function _isValidERC1271(
     address signer,
     bytes32 hash,
@@ -1083,7 +1099,10 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   /// @param value The amount of Ether to be transferred.
   /// @param data The data to be passed along with the transaction.
   /// @param txnGas The gas limit for the transaction.
-  /// @param txnNonce The nonce bound to the transaction.
+  /// @param txnNonce The nonce bound to the transaction. Typed `uint256` here
+  ///        and encoded as a 32-byte word, while the EIP-712 type string
+  ///        declares `uint96 nonce` (see `_TRANSACTION_TYPEHASH`); the two
+  ///        encodings coincide for values below 2**96.
   /// @param validUntil Unix timestamp after which the signature is invalid;
   ///        `0` means "no expiry".
   function generateHash(
