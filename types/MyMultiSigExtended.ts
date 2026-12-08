@@ -102,7 +102,7 @@ encodeFunctionData(functionFragment: 'signMessage', values: [BytesLike]): string
 encodeFunctionData(functionFragment: 'spendingLimitRemaining', values: [AddressLike]): string;
 encodeFunctionData(functionFragment: 'strictGuard', values?: undefined): string;
 encodeFunctionData(functionFragment: 'supportsInterface', values: [BytesLike]): string;
-encodeFunctionData(functionFragment: 'takeOverOwnership', values: [AddressLike]): string;
+encodeFunctionData(functionFragment: 'takeOverOwnership', values: [AddressLike, AddressLike]): string;
 encodeFunctionData(functionFragment: 'threshold', values?: undefined): string;
 encodeFunctionData(functionFragment: 'timelockDelay', values?: undefined): string;
 encodeFunctionData(functionFragment: 'tokenSensitiveThreshold', values: [AddressLike]): string;
@@ -1249,7 +1249,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
 
     
     takeOverOwnership: TypedContractMethod<
-      [owner: AddressLike, ],
+      [prevOwner: AddressLike, owner: AddressLike, ],
       [void],
       'nonpayable'
     >
@@ -1715,7 +1715,7 @@ getFunction(nameOrSignature: 'supportsInterface'): TypedContractMethod<
       'view'
     >;
 getFunction(nameOrSignature: 'takeOverOwnership'): TypedContractMethod<
-      [owner: AddressLike, ],
+      [prevOwner: AddressLike, owner: AddressLike, ],
       [void],
       'nonpayable'
     >;

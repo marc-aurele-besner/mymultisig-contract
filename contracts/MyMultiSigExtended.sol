@@ -429,7 +429,14 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     _recordOwnerApproval(msg.sender);
   }
 
-  function takeOverOwnership(address owner) external virtual {
+  /// @notice Lets an inactive owner's delegate take over that owner's seat.
+  /// @param prevOwner The entry pointing at `owner` in the owners linked
+  ///        list: the owner listed just before it (see `getOwners`), or
+  ///        `address(0x1)` when `owner` is first in the list.
+  /// @param owner The inactive owner whose seat is taken over.
+  /// @dev Reverts with `InvalidPrevOwner` when `prevOwner` does not point
+  ///      at `owner`. The delegate takes `owner`'s position in the list.
+  function takeOverOwnership(address prevOwner, address owner) external virtual {
     if (!isOwner(owner)) revert OwnerIsNotAnOwner();
     OwnerSettings memory tempOwnerSettings = _ownerSettings[owner];
     if (tempOwnerSettings.delegate != msg.sender) revert SenderNotDelegatee();
@@ -439,7 +446,7 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     _ownerSettings[msg.sender].delegate = address(0);
     // `_replaceOwner` clears the inactive owner's delegate slot (this
     // caller) and immediately re-registers the caller as an owner.
-    _replaceOwner(_findPrevOwner(owner), owner, msg.sender);
+    _replaceOwner(prevOwner, owner, msg.sender);
   }
 
   /// @notice Permanently invalidates `nonce`: no transaction signed for it

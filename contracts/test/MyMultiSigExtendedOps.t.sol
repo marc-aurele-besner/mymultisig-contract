@@ -378,9 +378,10 @@ contract MyMultiSigExtendedTest is Helper {
     assertEq(wallet.ownerSettings(OWNERS[0]).lastAction, start + 7 days);
 
     vm.warp(start + 9 days);
+    address prev = help_prevOwner(wallet, OWNERS[0]);
     vm.prank(delegate);
     vm.expectRevert(abi.encodeWithSignature('OwnerStillActive()'));
-    wallet.takeOverOwnership(OWNERS[0]);
+    wallet.takeOverOwnership(prev, OWNERS[0]);
     assertTrue(wallet.isOwner(OWNERS[0]));
   }
 

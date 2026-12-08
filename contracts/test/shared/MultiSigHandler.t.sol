@@ -282,8 +282,9 @@ contract MultiSigHandler is Signatures {
       uint256 readyAt = s.lastAction + s.transferInactiveOwnershipAfter + 1;
       if (readyAt > block.timestamp) vm.warp(readyAt);
     }
+    address prev = _prevOwner(owner);
     vm.prank(delegate);
-    try ext.takeOverOwnership(owner) {
+    try ext.takeOverOwnership(prev, owner) {
       _modelReplace(owner, delegate);
       ++ok_takeovers;
     } catch {}

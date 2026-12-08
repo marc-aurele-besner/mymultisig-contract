@@ -1951,6 +1951,91 @@ export async function MyMultiSigExtendedTests(deploymentType = DeploymentType.Si
       await Helper.takeOverOwnership(contract, user03, owner01.address)
     })
 
+    describe('takeOverOwnership - prevOwner linked-list argument', function () {
+      const signers = () => [owner01, owner02, owner03]
+
+      // Makes `target` inactive with user03 as its delegate and returns the owners list before the takeover.
+      const makeInactive = async (target: string) => {
+        await Helper.setTransferInactiveOwnershipAfter(contract, owner01, signers(), 604800n)
+        // The owner's settings take three cold writes; give the inner call more than the default gas.
+        const data = contract.interface.encodeFunctionData('setOwnerSettings', [
+          target,
+          691200n,
+          user03.address,
+        ]) as `0x${string}`
+        await Helper.execTransaction(contract, owner01, signers(), contract.target, 0n, data, 150000)
+        await time.increase(60 * 60 * 24 * 9)
+      }
+
+      for (const [label, position] of [
+        ['first', 0],
+        ['middle', 1],
+        ['last', 2],
+      ] as const) {
+        it(`takes over the ${label} owner with the correct prevOwner and keeps its position`, async function () {
+          const before = await contract.getOwners()
+          const target = before[position]
+          const prev = position === 0 ? Helper.SENTINEL_OWNER : before[position - 1]
+          expect(await Helper.prevOwnerOf(contract, target)).to.equal(prev)
+          await makeInactive(target)
+
+          await (await contract.connect(user03).takeOverOwnership(prev, target)).wait()
+
+          const after = await contract.getOwners()
+          expect(after).to.deep.equal(before.map((o: string) => (o === target ? user03.address : o)))
+          expect(await contract.isOwner(target)).to.be.false
+          expect(await contract.isOwner(user03.address)).to.be.true
+          expect(await contract.ownerCount()).to.equal(3)
+          expect((await contract.ownerSettings(user03.address)).delegate).to.equal(ethers.ZeroAddress)
+        })
+      }
+
+      it('reverts with InvalidPrevOwner for a wrong prevOwner', async function () {
+        const list = await contract.getOwners()
+        const target = list[1]
+        await makeInactive(target)
+        for (const wrong of [
+          target, // the owner itself
+          list[2], // another owner (it points at nothing)
+          Helper.SENTINEL_OWNER, // the sentinel for a middle owner
+          user02.address, // a non-owner
+          ethers.ZeroAddress,
+        ]) {
+          await expect(contract.connect(user03).takeOverOwnership(wrong, target)).to.be.revertedWithCustomError(
+            contract,
+            Helper.errors.INVALID_PREV_OWNER,
+          )
+        }
+        expect(await contract.isOwner(target)).to.be.true
+        expect(await contract.getOwners()).to.deep.equal(list)
+      })
+
+      it('keeps its own errors for the existing checks', async function () {
+        const list = await contract.getOwners()
+        const target = list[1]
+        const prev = list[0]
+        await Helper.setTransferInactiveOwnershipAfter(contract, owner01, signers(), 604800n)
+        await Helper.setOwnerSettings(contract, target, owner01, signers(), 691200n, user03.address)
+
+        // Not an owner
+        await expect(contract.connect(user03).takeOverOwnership(prev, user02.address)).to.be.revertedWithCustomError(
+          contract,
+          Helper.errors.OWNER_IS_NOT_AN_OWNER,
+        )
+        // Still active (before the window ends)
+        await expect(contract.connect(user03).takeOverOwnership(prev, target)).to.be.revertedWithCustomError(
+          contract,
+          Helper.errors.OWNER_STILL_ACTIVE,
+        )
+        await time.increase(60 * 60 * 24 * 9)
+        // Sender not the delegate
+        await expect(contract.connect(user02).takeOverOwnership(prev, target)).to.be.revertedWithCustomError(
+          contract,
+          Helper.errors.SENDER_NOT_DELEGATEE,
+        )
+      })
+    })
+
     it('Can set owner settings then transfer ownership too early (should fail)', async function () {
       await Helper.setTransferInactiveOwnershipAfter(contract, owner01, [owner01, owner02, owner03], 604800n)
       await Helper.setOwnerSettings(

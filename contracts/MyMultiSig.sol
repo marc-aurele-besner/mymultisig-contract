@@ -1019,20 +1019,6 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
     _addOwner(owner);
   }
 
-  /// @dev Walks the owners linked list to find the entry pointing at
-  ///      `owner`. The caller has already verified `owner` is a current
-  ///      owner, so the walk always terminates. Only used where the caller
-  ///      cannot supply `prevOwner` (the permissionless
-  ///      `takeOverOwnership` path in `MyMultiSigExtended`).
-  function _findPrevOwner(address owner) internal view returns (address prev) {
-    prev = _SENTINEL_OWNER;
-    address cursor = _ownersNext[_SENTINEL_OWNER];
-    while (cursor != owner) {
-      prev = cursor;
-      cursor = _ownersNext[cursor];
-    }
-  }
-
   /// @notice Removes an owner
   /// @param prevOwner The entry pointing at `owner` in the owners linked list.
   /// @param owner The owner to be removed.
