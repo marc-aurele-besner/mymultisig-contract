@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
+import { VoteEncoding } from './VoteEncoding.t.sol';
 import { Vm } from 'forge-std/Vm.sol';
 import { MyMultiSigExtended } from '../../MyMultiSigExtended.sol';
 import { MockERC20 } from '../../mocks/MockERC20.sol';
@@ -306,7 +307,7 @@ contract AllowanceHandler {
       address o = _owners[((seed % OWNERS) + i) % OWNERS];
       votes[i] = Vote(o, _sign(o, digest));
     }
-    return abi.encode(votes);
+    return VoteEncoding.sortVotes(abi.encode(votes));
   }
 
   function _sign(address signer, bytes32 digest) internal view returns (bytes memory) {

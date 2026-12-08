@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
+import { VoteEncoding } from './shared/VoteEncoding.t.sol';
 import { Test } from 'forge-std/Test.sol';
 import { MyMultiSig } from '../MyMultiSig.sol';
 
@@ -32,7 +33,7 @@ contract TestMyMultiSig_voteSlot is Test {
     MyMultiSig.Vote[] memory votes = new MyMultiSig.Vote[](2);
     votes[0] = MyMultiSig.Vote(OWNER_A, hex'01');
     votes[1] = MyMultiSig.Vote(OWNER_B, hex'01');
-    bytes memory sigs = abi.encode(votes);
+    bytes memory sigs = VoteEncoding.sortVotes(abi.encode(votes));
 
     assertTrue(wallet.isValidSignature(address(0xBEEF), 0, '', 100000, 0, 0, sigs));
     assertTrue(wallet.execTransaction(address(0xBEEF), 0, '', 100000, sigs));

@@ -406,7 +406,8 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   /// @param value The amount of Ether to be transferred.
   /// @param data The data to be passed along with the transaction.
   /// @param txnGas The gas limit for the transaction.
-  /// @param signatures The signatures to be used for the transaction.
+  /// @param signatures ABI-encoded `(address owner, bytes sig)[]` votes, sorted strictly
+  ///        ascending by owner address, to be used for the transaction.
   function execTransaction(
     address to,
     uint256 value,
@@ -428,7 +429,8 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   /// @param data The data to be passed along with the transaction.
   /// @param txnGas The gas limit for the transaction.
   /// @param validUntil Unix timestamp deadline; `0` disables the check.
-  /// @param signatures The signatures to be used for the transaction.
+  /// @param signatures ABI-encoded `(address owner, bytes sig)[]` votes, sorted strictly
+  ///        ascending by owner address, to be used for the transaction.
   function execTransaction(
     address to,
     uint256 value,
@@ -526,7 +528,8 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   /// @param validUntil Unix timestamp after which the signature is no longer
   ///        valid. `0` disables the deadline check (signatures never expire).
   ///        Baked into the EIP-712 hash so the bound signatures must match.
-  /// @param signatures The signatures to be used for the transaction.
+  /// @param signatures ABI-encoded `(address owner, bytes sig)[]` votes, sorted strictly
+  ///        ascending by owner address, to be used for the transaction.
   function _execTransaction(
     address to,
     uint256 value,
@@ -661,7 +664,8 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   ///         address) would also count as a wallet vote. Since 0.5.2.
   /// @param hash The hash the caller wants validated.
   /// @param signature ABI-encoded `(address owner, bytes sig)[]` of owner
-  ///        votes over `getMessageHash(abi.encode(hash))`, or empty bytes to
+  ///        votes, sorted strictly ascending by owner address, over
+  ///        `getMessageHash(abi.encode(hash))`, or empty bytes to
   ///        check for an on-chain `signMessage` approval of `hash` (see
   ///        `signMessage`).
   /// @return magicValue `bytes4(0x1626ba7e)` on success, `bytes4(0xffffffff)` otherwise.
@@ -729,7 +733,8 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   /// @param validUntil Unix timestamp after which the signature is no longer
   ///        valid. `0` disables the deadline check (signatures never expire).
   ///        Baked into the EIP-712 hash so the bound signatures must match.
-  /// @param signatures The signatures to be used for the transaction.
+  /// @param signatures ABI-encoded `(address owner, bytes sig)[]` votes, sorted strictly
+  ///        ascending by owner address, to be used for the transaction.
   /// @return valid True if the signature is valid, false otherwise.
   function isValidSignature(
     address to,
@@ -753,14 +758,17 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   ///         tx hash without any signature payload. An approval from an
   ///         address that is no longer an owner is skipped — it neither
   ///         counts toward the threshold nor blocks the remaining votes.
+  ///         The off-chain votes MUST be sorted strictly ascending by owner
+  ///         address (compared as numbers, as in Safe). Each vote examined
+  ///         must have an owner greater than the previous one's, otherwise
+  ///         the whole check returns false: a duplicated owner or a misordered
+  ///         list is rejected without any scan. Votes after the point where
+  ///         the threshold is reached are not examined, and on-chain
+  ///         approvals are counted first and are not subject to the ordering.
   ///         Each owner counts at most once: a vote whose owner already
-  ///         approved on-chain, or already appeared at an earlier index of
-  ///         the same `Vote[]`, is skipped. This mirrors the per-`(nonce,
-  ///         owner)` slot bookkeeping of the mutating
+  ///         approved on-chain is skipped. This mirrors the mutating
   ///         `_validateSignatureForHash` path, so a payload accepted here
-  ///         also reaches threshold inside `execTransaction` (build payloads
-  ///         with one entry per owner — a duplicated owner never adds a
-  ///         second vote on either path).
+  ///         also reaches threshold inside `execTransaction`.
   function _checkSignatures(
     bytes32 txHash,
     uint256 txnNonce,
@@ -779,15 +787,15 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
     if (counted >= threshold_) return true;
     Vote[] memory votes = _decodeVotes(signatures);
     uint256 votesLength = votes.length;
+    address lastOwner = address(0);
     for (uint256 i = 0; i < votesLength; ) {
       unchecked {
         if (counted >= threshold_) break;
         address voteOwner = votes[i].owner;
-        bool duplicate = _approvedHashes[txHash][voteOwner];
-        for (uint256 j; j < i && !duplicate; ++j) {
-          if (votes[j].owner == voteOwner) duplicate = true;
-        }
-        if (!duplicate && _validateVote(txHash, voteOwner, votes[i].sig)) ++counted;
+        // Strictly ascending owners: rejects duplicates and misordering at once.
+        if (voteOwner <= lastOwner) return false;
+        lastOwner = voteOwner;
+        if (!_approvedHashes[txHash][voteOwner] && _validateVote(txHash, voteOwner, votes[i].sig)) ++counted;
         ++i;
       }
     }
@@ -870,7 +878,8 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   ///        Baked into the EIP-712 hash so the bound signatures must match.
   ///        Reverts with `SignatureExpired` if `validUntil != 0` and
   ///        `block.timestamp > validUntil`.
-  /// @param signatures The signatures to be used for the transaction.
+  /// @param signatures ABI-encoded `(address owner, bytes sig)[]` votes, sorted strictly
+  ///        ascending by owner address, to be used for the transaction.
   /// @return valid True if the signature is valid, false otherwise.
   function _validateSignature(
     address to,
@@ -890,8 +899,12 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   ///         `MyMultiSigExtended`'s 7-field (`operation`-bound) validator.
   ///         Counts on-chain approvals plus decoded signature votes against
   ///         `txHash`, consuming each vote's `(nonce, owner)` slot via
-  ///         `_recordVote`. The caller is responsible for any expiry /
-  ///         used-nonce pre-checks and for computing the right typed-data hash.
+  ///         `_recordVote`. The off-chain votes must be sorted strictly
+  ///         ascending by owner address: the first examined vote whose owner
+  ///         is not greater than the previous one's makes the function return
+  ///         false (approvals are not pruned). The caller is responsible for
+  ///         any expiry / used-nonce pre-checks and for computing the right
+  ///         typed-data hash.
   function _validateSignatureForHash(
     bytes32 txHash,
     uint256 txnNonce,
@@ -915,11 +928,15 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
     if (counted < threshold_) {
       Vote[] memory votes = _decodeVotes(signatures);
       uint256 votesLength = votes.length;
+      address lastOwner = address(0);
       for (uint256 i = 0; i < votesLength; ) {
         unchecked {
           if (counted >= threshold_) break;
-          if (_validateVote(txHash, votes[i].owner, votes[i].sig) && _recordVote(txHash, txnNonce, votes[i].owner))
-            ++counted;
+          address voteOwner = votes[i].owner;
+          // Strictly ascending owners: rejects duplicates and misordering at once.
+          if (voteOwner <= lastOwner) return false;
+          lastOwner = voteOwner;
+          if (_validateVote(txHash, voteOwner, votes[i].sig) && _recordVote(txHash, txnNonce, voteOwner)) ++counted;
           ++i;
         }
       }

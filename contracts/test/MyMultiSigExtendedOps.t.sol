@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
+import { VoteEncoding } from './shared/VoteEncoding.t.sol';
 import { Vm } from 'forge-std/Vm.sol';
 import { Helper } from './shared/helper.t.sol';
 import { MyMultiSigExtended } from '../MyMultiSigExtended.sol';
@@ -170,7 +171,7 @@ contract MyMultiSigExtendedTest is Helper {
     Vote[] memory votes = new Vote[](2);
     votes[0] = Vote({ owner: OWNERS[0], sig: signature_signHashed(OWNERS_PK[0], domainSeparator, structHash) });
     votes[1] = Vote({ owner: OWNERS[1], sig: signature_signHashed(OWNERS_PK[1], domainSeparator, structHash) });
-    bytes memory signatures = abi.encode(votes);
+    bytes memory signatures = VoteEncoding.sortVotes(abi.encode(votes));
 
     vm.prank(OWNERS[0]);
     // The post-call `NotEnoughGas` check fires for both bug and fix
@@ -224,7 +225,7 @@ contract MyMultiSigExtendedTest is Helper {
       (uint8 v, bytes32 r, bytes32 s) = vm.sign(OWNERS_PK[i], digest);
       votes[i] = Vote({ owner: OWNERS[i], sig: abi.encodePacked(r, s, v) });
     }
-    return abi.encode(votes);
+    return VoteEncoding.sortVotes(abi.encode(votes));
   }
 
   function _handleOp(PackedUserOperation memory op) internal {
@@ -448,7 +449,7 @@ contract MyMultiSigExtendedTest is Helper {
     Vote[] memory votes = new Vote[](2);
     votes[0] = Vote({ owner: OWNERS[0], sig: signature_signHashed(OWNERS_PK[0], domainSeparator, structHash) });
     votes[1] = Vote({ owner: OWNERS[1], sig: signature_signHashed(OWNERS_PK[1], domainSeparator, structHash) });
-    return abi.encode(votes);
+    return VoteEncoding.sortVotes(abi.encode(votes));
   }
 
   function test_postExecGuard_runsOnExecPath_withSignedHash() public {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.0;
 
+import { VoteEncoding } from './VoteEncoding.t.sol';
 import { Vm } from 'forge-std/Vm.sol';
 import { Constants } from './constants.t.sol';
 import { Errors } from './errors.t.sol';
@@ -211,7 +212,7 @@ contract Functions is Constants, Signatures {
         sig: signature_signHashed(ownersPk_[i], domainSeparator, innerHash)
       });
     }
-    signatures = abi.encode(votes);
+    signatures = VoteEncoding.sortVotes(abi.encode(votes));
   }
 
   /// @dev Overload with `validUntil_ = 0` for callers that don't care about
