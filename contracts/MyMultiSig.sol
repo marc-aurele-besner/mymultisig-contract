@@ -774,17 +774,42 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
     uint256 txnNonce,
     bytes memory signatures
   ) internal view virtual returns (bool valid) {
+    (uint256 counted, ) = _countVotes(txHash, txnNonce, signatures, false);
+    return counted >= _threshold;
+  }
+
+  /// @notice The single vote-counting walk behind `_checkSignatures` (view)
+  ///         and `_validateSignatureForHash` (mutating). It never writes
+  ///         state: with `record` set it additionally skips votes whose
+  ///         `(nonce, owner)` slot is already consumed and returns, in
+  ///         `voters[0..counted)`, the owners the caller must then pass to
+  ///         `_recordVote`. Every vote that counts is recorded, so
+  ///         `counted` is also the number of entries to record.
+  /// @dev    Order: on-chain approvals first, then the decoded votes, which
+  ///         are only decoded when the approvals fall short. An ordering
+  ///         violation returns early with `counted < threshold`, so callers
+  ///         read it as invalid.
+  function _countVotes(
+    bytes32 txHash,
+    uint256 txnNonce,
+    bytes memory signatures,
+    bool record
+  ) internal view virtual returns (uint256 counted, address[] memory voters) {
     uint16 threshold_ = _threshold;
     address[] storage approved = _approvedOwners[txHash];
     uint256 approvedLength = approved.length;
-    uint256 counted;
+    voters = new address[](record ? approvedLength + threshold_ : 0);
     for (uint256 i; i < approvedLength; ) {
       unchecked {
-        if (isOwner(approved[i])) ++counted;
+        address approvedOwner = approved[i];
+        if (isOwner(approvedOwner) && !(record && _isVoteConsumed(txnNonce, approvedOwner))) {
+          if (record) voters[counted] = approvedOwner;
+          ++counted;
+        }
         ++i;
       }
     }
-    if (counted >= threshold_) return true;
+    if (counted >= threshold_) return (counted, voters);
     Vote[] memory votes = _decodeVotes(signatures);
     uint256 votesLength = votes.length;
     address lastOwner = address(0);
@@ -793,13 +818,24 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
         if (counted >= threshold_) break;
         address voteOwner = votes[i].owner;
         // Strictly ascending owners: rejects duplicates and misordering at once.
-        if (voteOwner <= lastOwner) return false;
+        if (voteOwner <= lastOwner) return (counted, voters);
         lastOwner = voteOwner;
-        if (!_approvedHashes[txHash][voteOwner] && _validateVote(txHash, voteOwner, votes[i].sig)) ++counted;
+        if (
+          !_approvedHashes[txHash][voteOwner] &&
+          _validateVote(txHash, voteOwner, votes[i].sig) &&
+          !(record && _isVoteConsumed(txnNonce, voteOwner))
+        ) {
+          if (record) voters[counted] = voteOwner;
+          ++counted;
+        }
         ++i;
       }
     }
-    return counted >= threshold_;
+  }
+
+  /// @dev Read-only twin of the slot test in `_recordVote` (same key packing).
+  function _isVoteConsumed(uint256 txnNonce, address owner) internal view returns (bool) {
+    return _ownerNonceSigned[(uint256(uint160(owner)) << 96) | uint256(uint96(txnNonce))];
   }
 
   /// @notice Validates one `(owner, sig)` pair against `txHash` and, on success,
@@ -910,38 +946,14 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
     uint256 txnNonce,
     bytes memory signatures
   ) internal virtual returns (bool valid) {
-    uint16 threshold_ = _threshold;
-    // On-chain approvals count as votes and consume their (nonce, owner)
-    // slot. An approval from an address that is no longer an owner, or whose
-    // (nonce, owner) slot is already consumed, is skipped — it neither counts
-    // toward the threshold nor blocks the remaining votes.
-    address[] storage approved = _approvedOwners[txHash];
-    uint256 approvedLength = approved.length;
-    uint256 counted;
-    for (uint256 i; i < approvedLength; ) {
+    (uint256 counted, address[] memory voters) = _countVotes(txHash, txnNonce, signatures, true);
+    for (uint256 i; i < counted; ) {
       unchecked {
-        address approvedOwner = approved[i];
-        if (isOwner(approvedOwner) && _recordVote(txHash, txnNonce, approvedOwner)) ++counted;
+        _recordVote(txHash, txnNonce, voters[i]);
         ++i;
       }
     }
-    if (counted < threshold_) {
-      Vote[] memory votes = _decodeVotes(signatures);
-      uint256 votesLength = votes.length;
-      address lastOwner = address(0);
-      for (uint256 i = 0; i < votesLength; ) {
-        unchecked {
-          if (counted >= threshold_) break;
-          address voteOwner = votes[i].owner;
-          // Strictly ascending owners: rejects duplicates and misordering at once.
-          if (voteOwner <= lastOwner) return false;
-          lastOwner = voteOwner;
-          if (_validateVote(txHash, voteOwner, votes[i].sig) && _recordVote(txHash, txnNonce, voteOwner)) ++counted;
-          ++i;
-        }
-      }
-    }
-    valid = counted >= threshold_;
+    valid = counted >= _threshold;
     // The hash is about to execute (or be scheduled): its on-chain approvals
     // are consumed, so clear them. This keeps `getApprovedOwners` accurate
     // and stops stale entries (e.g. from since-removed owners) from
