@@ -134,12 +134,11 @@ abstract contract TestBasic is Helper {
     }
 
     for (uint256 i = 0; i < NEW_OWNERS_COUNT; i++) {
-      buildData[i] = build_removeOwner(NOT_OWNERS[i]);
-      // Removal walks the owners linked list to find the predecessor.
-      // NOT_OWNERS[0] sits ~100 nodes deep, so the first removals pay up
-      // to ~100 cold SLOADs (~210k gas) on top of the removal itself —
-      // give every inner call enough budget for a fully cold walk.
-      buildGas[i] = 400_000;
+      // Owners were added at the head, so NOT_OWNERS[i + 1] points at
+      // NOT_OWNERS[i], and the last one added points back at the sentinel.
+      // Removing in ascending order keeps that predecessor valid.
+      buildData[i] = build_removeOwner(i + 1 < NEW_OWNERS_COUNT ? NOT_OWNERS[i + 1] : SENTINEL_OWNER, NOT_OWNERS[i]);
+      buildGas[i] = DEFAULT_GAS;
     }
 
     help_multiRequest(OWNERS[0], myMultiSig, OWNERS_PK, buildTo, buildValue, buildData, buildGas);
@@ -150,11 +149,17 @@ abstract contract TestBasic is Helper {
   }
 
   function testMyMultiSig_multiRequest_replaceAllOwners() public {
+    // Track the list as the batch rewrites it: each replacement keeps its
+    // position, so the predecessor of a later owner may already be new.
+    address[] memory list = myMultiSig.getOwners();
     for (uint256 i = 0; i < OWNERS_COUNT; i++) {
+      uint256 pos;
+      while (list[pos] != OWNERS[i]) pos++;
       buildTo.push(address(myMultiSig));
       buildValue.push(0);
-      buildData.push(build_replaceOwner(OWNERS[i], NOT_OWNERS[i]));
+      buildData.push(build_replaceOwner(pos == 0 ? SENTINEL_OWNER : list[pos - 1], OWNERS[i], NOT_OWNERS[i]));
       buildGas.push(DEFAULT_GAS);
+      list[pos] = NOT_OWNERS[i];
     }
 
     help_multiRequest(OWNERS[0], myMultiSig, OWNERS_PK, buildTo, buildValue, buildData, buildGas);
@@ -170,13 +175,16 @@ abstract contract TestBasic is Helper {
 
     buildTo.push(address(myMultiSig));
     buildValue.push(0);
-    buildData.push(build_replaceOwner(OWNERS[0], NOT_OWNERS[0]));
+    // Every replacement lands in OWNERS[0]'s slot, so one predecessor
+    // serves the whole chain.
+    address prev = help_prevOwner(myMultiSig, OWNERS[0]);
+    buildData.push(build_replaceOwner(prev, OWNERS[0], NOT_OWNERS[0]));
     buildGas.push(DEFAULT_GAS);
 
     for (uint256 i = 0; i < NEW_OWNERS_COUNT; i++) {
       buildTo.push(address(myMultiSig));
       buildValue.push(0);
-      buildData.push(build_replaceOwner(NOT_OWNERS[i], NOT_OWNERS[i + 1]));
+      buildData.push(build_replaceOwner(prev, NOT_OWNERS[i], NOT_OWNERS[i + 1]));
       buildGas.push(DEFAULT_GAS);
     }
 
@@ -670,9 +678,115 @@ abstract contract TestBasic is Helper {
   // removeOwner input validation
   // ---------------------------------------------------------------------
 
+  function _execAdminExpectingInvalidPrev(bytes memory data) internal {
+    address to = address(myMultiSig);
+    uint96 nonceBefore = myMultiSig.nonce();
+    bytes memory signatures = build_signatures(myMultiSig, OWNERS_PK, to, 0, data, DEFAULT_GAS);
+    help_execTransaction(
+      myMultiSig,
+      OWNERS[0],
+      to,
+      0,
+      data,
+      DEFAULT_GAS,
+      signatures,
+      nonceBefore,
+      Errors.RevertStatus.InvalidPrevOwner
+    );
+    assertEq(myMultiSig.nonce(), nonceBefore);
+  }
+
+  function testMyMultiSig_removeOwner_prevOwner_first() public {
+    _removeOwnerAt(0);
+  }
+
+  function testMyMultiSig_removeOwner_prevOwner_middle() public {
+    _removeOwnerAt(1);
+  }
+
+  function testMyMultiSig_removeOwner_prevOwner_last() public {
+    _removeOwnerAt(2);
+  }
+
+  function _removeOwnerAt(uint256 position) internal {
+    {
+      address[] memory list = myMultiSig.getOwners();
+      address target = list[position];
+      address prev = position == 0 ? SENTINEL_OWNER : list[position - 1];
+      assertEq(help_prevOwner(myMultiSig, target), prev);
+
+      help_removeOwner(OWNERS[0], myMultiSig, OWNERS_PK, prev, target, Errors.RevertStatus.Success);
+
+      address[] memory after_ = myMultiSig.getOwners();
+      assertEq(after_.length, list.length - 1);
+      uint256 j;
+      for (uint256 i; i < list.length; i++) {
+        if (list[i] == target) continue;
+        assertEq(after_[j++], list[i]);
+      }
+    }
+  }
+
+  function testMyMultiSig_removeOwner_firstOwner_sentinelPrev() public {
+    address first = myMultiSig.getOwners()[0];
+    help_removeOwner(OWNERS[0], myMultiSig, OWNERS_PK, SENTINEL_OWNER, first, Errors.RevertStatus.Success);
+    assertFalse(myMultiSig.isOwner(first));
+  }
+
+  function testMyMultiSig_removeOwner_wrongPrevReverts() public {
+    address[] memory list = myMultiSig.getOwners();
+    // list[1] is preceded by list[0]; everything else is wrong.
+    address[5] memory wrong = [list[2], list[1], SENTINEL_OWNER, NOT_OWNERS[0], address(0)];
+    for (uint256 i; i < wrong.length; i++) {
+      _execAdminExpectingInvalidPrev(build_removeOwner(wrong[i], list[1]));
+    }
+    // The first owner is not preceded by another owner either.
+    _execAdminExpectingInvalidPrev(build_removeOwner(list[1], list[0]));
+    assertEq(myMultiSig.ownerCount(), list.length);
+    assertTrue(myMultiSig.isOwner(list[1]));
+  }
+
+  function testMyMultiSig_replaceOwner_prevOwner_first() public {
+    _replaceOwnerAt(0);
+  }
+
+  function testMyMultiSig_replaceOwner_prevOwner_middle() public {
+    _replaceOwnerAt(1);
+  }
+
+  function testMyMultiSig_replaceOwner_prevOwner_last() public {
+    _replaceOwnerAt(2);
+  }
+
+  function _replaceOwnerAt(uint256 position) internal {
+    {
+      address[] memory list = myMultiSig.getOwners();
+      address target = list[position];
+      address prev = position == 0 ? SENTINEL_OWNER : list[position - 1];
+
+      help_replaceOwner(OWNERS[0], myMultiSig, OWNERS_PK, prev, target, NOT_OWNERS[0], Errors.RevertStatus.Success);
+
+      address[] memory after_ = myMultiSig.getOwners();
+      assertEq(after_.length, list.length);
+      for (uint256 i; i < list.length; i++) {
+        assertEq(after_[i], i == position ? NOT_OWNERS[0] : list[i]);
+      }
+    }
+  }
+
+  function testMyMultiSig_replaceOwner_wrongPrevReverts() public {
+    address[] memory list = myMultiSig.getOwners();
+    address[5] memory wrong = [list[2], list[1], SENTINEL_OWNER, NOT_OWNERS[1], address(0)];
+    for (uint256 i; i < wrong.length; i++) {
+      _execAdminExpectingInvalidPrev(build_replaceOwner(wrong[i], list[1], NOT_OWNERS[0]));
+    }
+    assertEq(myMultiSig.getOwners()[1], list[1]);
+    assertFalse(myMultiSig.isOwner(NOT_OWNERS[0]));
+  }
+
   function testMyMultiSig_removeOwner_nonOwnerReverts() public {
     address to = address(myMultiSig);
-    bytes memory data = build_removeOwner(NOT_OWNERS[0]);
+    bytes memory data = build_removeOwner(SENTINEL_OWNER, NOT_OWNERS[0]);
     uint96 nonceBefore = myMultiSig.nonce();
     bytes memory signatures = build_signatures(myMultiSig, OWNERS_PK, to, 0, data, DEFAULT_GAS);
     help_execTransaction(
@@ -813,7 +927,7 @@ abstract contract TestBasic is Helper {
     // `TxSuccessRequired` — and preserves the nonce, so the failure policy
     // for payload-carrying reverts is identical whichever way the flag is set.
     uint96 nonceBefore = myMultiSig.nonce();
-    bytes memory data = build_removeOwner(NOT_OWNERS[0]);
+    bytes memory data = build_removeOwner(SENTINEL_OWNER, NOT_OWNERS[0]);
     bytes memory signatures = build_signatures(myMultiSig, OWNERS_PK, to, 0, data, DEFAULT_GAS);
     help_execTransaction(
       myMultiSig,

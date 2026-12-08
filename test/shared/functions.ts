@@ -306,6 +306,16 @@ export const addOwner = async (
   if (!errorMsg) expect(await contract.isOwner(ownerToAdd)).to.be.true
 }
 
+export const SENTINEL_OWNER = '0x0000000000000000000000000000000000000001'
+
+/** The entry pointing at `owner` in the owners linked list (the sentinel when `owner` is first). */
+export const prevOwnerOf = async (contract: MyMultiSig | MyMultiSigExtended, owner: string) => {
+  const list = await contract.getOwners()
+  const index = list.findIndex((o: string) => o.toLowerCase() === owner.toLowerCase())
+  if (index < 0) return SENTINEL_OWNER
+  return index === 0 ? SENTINEL_OWNER : list[index - 1]
+}
+
 export const removeOwner = async (
   contract: MyMultiSig | MyMultiSigExtended,
   submitter: Wallet,
@@ -314,8 +324,10 @@ export const removeOwner = async (
   gas = constants.DEFAULT_GAS,
   errorMsg?: string,
   extraEvents?: string[],
+  prevOwnerArg?: string,
 ) => {
-  const data = contract.interface.encodeFunctionData('removeOwner', [ownerToRemove]) as `0x${string}`
+  const prevOwner = prevOwnerArg ?? (await prevOwnerOf(contract, ownerToRemove))
+  const data = contract.interface.encodeFunctionData('removeOwner', [prevOwner, ownerToRemove]) as `0x${string}`
 
   await execTransaction(contract, submitter, owners, contract.target, ZERO, data, gas, errorMsg, extraEvents)
 
@@ -348,8 +360,14 @@ export const replaceOwner = async (
   gas = constants.DEFAULT_GAS,
   errorMsg?: string,
   extraEvents?: string[],
+  prevOwnerArg?: string,
 ) => {
-  const data = contract.interface.encodeFunctionData('replaceOwner', [ownerToRemove, ownerToAdd]) as `0x${string}`
+  const prevOwner = prevOwnerArg ?? (await prevOwnerOf(contract, ownerToRemove))
+  const data = contract.interface.encodeFunctionData('replaceOwner', [
+    prevOwner,
+    ownerToRemove,
+    ownerToAdd,
+  ]) as `0x${string}`
 
   await execTransaction(contract, submitter, owners, contract.target, ZERO, data, gas, errorMsg, extraEvents)
 

@@ -809,7 +809,8 @@ export async function MyMultiSigStandardTests(deploymentType = DeploymentType.Si
       })
 
       it('An owner who was removed can no longer call approveHash', async function () {
-        const data = contract.interface.encodeFunctionData('replaceOwner(address,address)', [
+        const data = contract.interface.encodeFunctionData('replaceOwner(address,address,address)', [
+          await Helper.prevOwnerOf(contract, owner01.address),
           owner01.address,
           user01.address,
         ])
@@ -841,7 +842,8 @@ export async function MyMultiSigStandardTests(deploymentType = DeploymentType.Si
         const hash = await contract.generateHash(contract.target, Helper.ZERO, addUser02, Helper.DEFAULT_GAS, 1n, 0)
         await Helper.approveHash(contract, owner01, hash)
 
-        const replaceData = contract.interface.encodeFunctionData('replaceOwner(address,address)', [
+        const replaceData = contract.interface.encodeFunctionData('replaceOwner(address,address,address)', [
+          await Helper.prevOwnerOf(contract, owner01.address),
           owner01.address,
           user01.address,
         ])
@@ -891,7 +893,8 @@ export async function MyMultiSigStandardTests(deploymentType = DeploymentType.Si
         const hash = await contract.generateHash(contract.target, Helper.ZERO, addUser02, Helper.DEFAULT_GAS, 1n, 0)
         await Helper.approveHash(contract, owner01, hash)
 
-        const replaceData = contract.interface.encodeFunctionData('replaceOwner(address,address)', [
+        const replaceData = contract.interface.encodeFunctionData('replaceOwner(address,address,address)', [
+          await Helper.prevOwnerOf(contract, owner01.address),
           owner01.address,
           user01.address,
         ])
@@ -1206,7 +1209,10 @@ export async function MyMultiSigStandardTests(deploymentType = DeploymentType.Si
       })
 
       it('removeOwner for a non-owner reverts with OwnerToRemoveMustBeOwner', async function () {
-        const data = contract.interface.encodeFunctionData('removeOwner', [user01.address]) as `0x${string}`
+        const data = contract.interface.encodeFunctionData('removeOwner', [
+          Helper.SENTINEL_OWNER,
+          user01.address,
+        ]) as `0x${string}`
         await Helper.execTransaction(
           contract,
           owner01,
@@ -1218,6 +1224,143 @@ export async function MyMultiSigStandardTests(deploymentType = DeploymentType.Si
           Helper.errors.OWNER_TO_REMOVE_MUST_BE_OWNER,
         )
         expect(await contract.ownerCount()).to.equal(3)
+      })
+    })
+
+    describe('prevOwner - removeOwner / replaceOwner linked-list argument', function () {
+      const signers = () => [owner01, owner02, owner03]
+
+      for (const [label, position] of [
+        ['first', 0],
+        ['middle', 1],
+        ['last', 2],
+      ] as const) {
+        it(`removeOwner removes the ${label} owner with the correct prevOwner`, async function () {
+          const list = await contract.getOwners()
+          const target = list[position]
+          const prev = position === 0 ? Helper.SENTINEL_OWNER : list[position - 1]
+          expect(await Helper.prevOwnerOf(contract, target)).to.equal(prev)
+
+          await Helper.removeOwner(contract, owner01, signers(), target, Helper.DEFAULT_GAS, undefined, undefined, prev)
+
+          const after = await contract.getOwners()
+          expect(after).to.deep.equal(list.filter((o: string) => o !== target))
+          expect(await contract.isOwner(target)).to.be.false
+        })
+
+        it(`replaceOwner replaces the ${label} owner with the correct prevOwner and keeps its position`, async function () {
+          const list = await contract.getOwners()
+          const target = list[position]
+          const prev = position === 0 ? Helper.SENTINEL_OWNER : list[position - 1]
+
+          await Helper.replaceOwner(
+            contract,
+            owner01,
+            signers(),
+            user01.address,
+            target,
+            Helper.DEFAULT_GAS,
+            undefined,
+            undefined,
+            prev,
+          )
+
+          const after = await contract.getOwners()
+          expect(after).to.deep.equal(list.map((o: string) => (o === target ? user01.address : o)))
+        })
+      }
+
+      it('removeOwner of the first owner accepts the sentinel as prevOwner', async function () {
+        const [first] = await contract.getOwners()
+        await Helper.removeOwner(
+          contract,
+          owner01,
+          signers(),
+          first,
+          Helper.DEFAULT_GAS,
+          undefined,
+          undefined,
+          Helper.SENTINEL_OWNER,
+        )
+        expect(await contract.isOwner(first)).to.be.false
+      })
+
+      it('removeOwner reverts with InvalidPrevOwner for a wrong prevOwner', async function () {
+        const list = await contract.getOwners()
+        // list[1] is preceded by list[0]; every other candidate is wrong.
+        for (const wrong of [
+          list[2],
+          list[1],
+          Helper.SENTINEL_OWNER,
+          user01.address,
+          '0x0000000000000000000000000000000000000000',
+        ]) {
+          await Helper.removeOwner(
+            contract,
+            owner01,
+            signers(),
+            list[1],
+            Helper.DEFAULT_GAS,
+            Helper.errors.INVALID_PREV_OWNER,
+            undefined,
+            wrong,
+          )
+        }
+        expect(await contract.getOwners()).to.deep.equal(list)
+      })
+
+      it('removeOwner of the first owner reverts when prevOwner is another owner', async function () {
+        const list = await contract.getOwners()
+        await Helper.removeOwner(
+          contract,
+          owner01,
+          signers(),
+          list[0],
+          Helper.DEFAULT_GAS,
+          Helper.errors.INVALID_PREV_OWNER,
+          undefined,
+          list[1],
+        )
+        expect(await contract.getOwners()).to.deep.equal(list)
+      })
+
+      it('replaceOwner reverts with InvalidPrevOwner for a wrong prevOwner', async function () {
+        const list = await contract.getOwners()
+        for (const wrong of [
+          list[2],
+          list[1],
+          Helper.SENTINEL_OWNER,
+          user02.address,
+          '0x0000000000000000000000000000000000000000',
+        ]) {
+          await Helper.replaceOwner(
+            contract,
+            owner01,
+            signers(),
+            user01.address,
+            list[1],
+            Helper.DEFAULT_GAS,
+            Helper.errors.INVALID_PREV_OWNER,
+            undefined,
+            wrong,
+          )
+        }
+        expect(await contract.getOwners()).to.deep.equal(list)
+        expect(await contract.isOwner(user01.address)).to.be.false
+      })
+
+      it('the existing checks still win: non-owner removal and replacement revert with their own errors', async function () {
+        await Helper.replaceOwner(
+          contract,
+          owner01,
+          signers(),
+          user02.address,
+          user01.address,
+          Helper.DEFAULT_GAS,
+          Helper.errors.OLD_OWNER_NOT_OWNER,
+          undefined,
+          Helper.SENTINEL_OWNER,
+        )
       })
     })
 
@@ -1328,7 +1471,10 @@ export async function MyMultiSigStandardTests(deploymentType = DeploymentType.Si
         // payload-carrying failures behave identically whichever way the
         // flag is set.
         const nonceBefore = await contract.nonce()
-        const data = contract.interface.encodeFunctionData('removeOwner', [user01.address]) as `0x${string}`
+        const data = contract.interface.encodeFunctionData('removeOwner', [
+          Helper.SENTINEL_OWNER,
+          user01.address,
+        ]) as `0x${string}`
         await Helper.execTransaction(
           contract,
           owner01,

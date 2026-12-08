@@ -510,10 +510,20 @@ contract MultiSigHandler is Signatures {
     }
   }
 
-  function _adminData(Call memory c) internal pure returns (bytes memory) {
+  /// @dev The entry pointing at `owner` in the wallet's current owners
+  ///      list, the sentinel when `owner` is first or not listed.
+  function _prevOwner(address owner) internal view returns (address) {
+    address[] memory list = wallet.getOwners();
+    for (uint256 i = 1; i < list.length; ++i) {
+      if (list[i] == owner) return list[i - 1];
+    }
+    return SENTINEL;
+  }
+
+  function _adminData(Call memory c) internal view returns (bytes memory) {
     if (c.kind == Kind.AddOwner) return abi.encodeCall(MyMultiSig.addOwner, (c.a));
-    if (c.kind == Kind.RemoveOwner) return abi.encodeCall(MyMultiSig.removeOwner, (c.a));
-    if (c.kind == Kind.ReplaceOwner) return abi.encodeCall(MyMultiSig.replaceOwner, (c.a, c.b));
+    if (c.kind == Kind.RemoveOwner) return abi.encodeCall(MyMultiSig.removeOwner, (_prevOwner(c.a), c.a));
+    if (c.kind == Kind.ReplaceOwner) return abi.encodeCall(MyMultiSig.replaceOwner, (_prevOwner(c.a), c.a, c.b));
     if (c.kind == Kind.ChangeThreshold) return abi.encodeCall(MyMultiSig.changeThreshold, (uint16(c.n)));
     if (c.kind == Kind.IncrementNonce) return abi.encodeCall(MyMultiSig.incrementNonce, ());
     if (c.kind == Kind.MarkNonceUsed) return abi.encodeCall(MyMultiSigExtended.markNonceAsUsed, (c.n));
