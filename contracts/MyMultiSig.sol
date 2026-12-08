@@ -787,7 +787,7 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
     if (counted >= threshold_) return true;
     Vote[] memory votes = _decodeVotes(signatures);
     uint256 votesLength = votes.length;
-    address lastOwner;
+    address lastOwner = address(0);
     for (uint256 i = 0; i < votesLength; ) {
       unchecked {
         if (counted >= threshold_) break;
@@ -928,7 +928,7 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
     if (counted < threshold_) {
       Vote[] memory votes = _decodeVotes(signatures);
       uint256 votesLength = votes.length;
-      address lastOwner;
+      address lastOwner = address(0);
       for (uint256 i = 0; i < votesLength; ) {
         unchecked {
           if (counted >= threshold_) break;
