@@ -103,7 +103,21 @@ export const prepareSignatures = async (
     const sig = await signature.signMultiSigTxn(contract, owners[i], to, value, data, gas, nonce, validUntil, operation)
     votes.push({ owner: owners[i].address, sig })
   }
-  return ethers.AbiCoder.defaultAbiCoder().encode(['tuple(address owner, bytes sig)[]'], [votes])
+  return encodeVotes(votes)
+}
+
+/**
+ * ABI-encodes a `(address owner, bytes sig)[]` vote blob. The wallet requires
+ * votes sorted strictly ascending by owner address, so by default the votes
+ * are sorted here (addresses compared as numbers, not as mixed-case strings).
+ * Pass `sort = false` to keep the given order (to test rejection of misordered
+ * or duplicated votes).
+ */
+export const encodeVotes = (votes: { owner: string; sig: string }[], sort = true) => {
+  const ordered = sort
+    ? [...votes].sort((a, b) => (BigInt(a.owner) < BigInt(b.owner) ? -1 : BigInt(a.owner) > BigInt(b.owner) ? 1 : 0))
+    : votes
+  return ethers.AbiCoder.defaultAbiCoder().encode(['tuple(address owner, bytes sig)[]'], [ordered])
 }
 
 export const execTransaction = async (
@@ -452,7 +466,8 @@ export const setOwnerSettings = async (
     contract.target,
     ZERO,
     data,
-    constants.DEFAULT_GAS as number,
+    // 2x: the inner call sits right at DEFAULT_GAS and cold-slot costs shift with vote order
+    (constants.DEFAULT_GAS as number) * 2,
     errorMsg,
     extraEvents,
   )

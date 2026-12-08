@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
+import { VoteEncoding } from './shared/VoteEncoding.t.sol';
 import { Helper } from './shared/helper.t.sol';
 import { MyMultiSigExtended } from '../MyMultiSigExtended.sol';
 import { MockGuard } from '../mocks/MockGuard.sol';
@@ -88,7 +89,7 @@ contract MyMultiSigExtendedStrictGuardTest is Helper {
     Vote[] memory votes = new Vote[](2);
     votes[0] = Vote({ owner: OWNERS[0], sig: signature_signHashed(OWNERS_PK[0], domainSeparator, structHash) });
     votes[1] = Vote({ owner: OWNERS[1], sig: signature_signHashed(OWNERS_PK[1], domainSeparator, structHash) });
-    return abi.encode(votes);
+    return VoteEncoding.sortVotes(abi.encode(votes));
   }
 
   /// @dev Signs and runs a threshold `execTransaction` at the current nonce.
@@ -139,7 +140,7 @@ contract MyMultiSigExtendedStrictGuardTest is Helper {
       (uint8 v, bytes32 r, bytes32 s) = vm.sign(OWNERS_PK[i], digest);
       votes[i] = Vote({ owner: OWNERS[i], sig: abi.encodePacked(r, s, v) });
     }
-    op.signature = abi.encode(votes);
+    op.signature = VoteEncoding.sortVotes(abi.encode(votes));
   }
 
   function _handleOp(PackedUserOperation memory op) internal {

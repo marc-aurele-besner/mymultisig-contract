@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
+import { VoteEncoding } from './VoteEncoding.t.sol';
 import { Vm } from 'forge-std/Vm.sol';
 import { Signatures } from './signatures.t.sol';
 import { MyMultiSig } from '../../MyMultiSig.sol';
@@ -585,7 +586,7 @@ contract MultiSigHandler is Signatures {
       votes[i] = Vote(o, _signDigest(o, typedDataHash));
     }
     if (mode == 3) votes[n] = Vote(outsider, _signDigest(outsider, typedDataHash));
-    return abi.encode(votes);
+    return VoteEncoding.sortVotes(abi.encode(votes));
   }
 
   /// @dev The wallet digest is `keccak256(0x1901 || domain || structHash)`; the

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
+import { VoteEncoding } from './shared/VoteEncoding.t.sol';
 import { Helper } from './shared/helper.t.sol';
 import { MyMultiSig } from '../MyMultiSig.sol';
 
@@ -115,7 +116,7 @@ contract MyMultiSigSignMessageTest is Helper {
       (uint8 v, bytes32 r, bytes32 s) = vm.sign(OWNERS_PK[i], digest);
       votes[i] = Vote({ owner: OWNERS[i], sig: abi.encodePacked(r, s, v) });
     }
-    return abi.encode(votes);
+    return VoteEncoding.sortVotes(abi.encode(votes));
   }
 
   function test_threshold_signature_path_still_validates() public {

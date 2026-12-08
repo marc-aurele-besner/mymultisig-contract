@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
+import { VoteEncoding } from './shared/VoteEncoding.t.sol';
 import { Helper } from './shared/helper.t.sol';
 import { MyMultiSigExtended } from '../MyMultiSigExtended.sol';
 import './shared/mocks/MockEntryPoint.t.sol';
@@ -46,7 +47,7 @@ contract MyMultiSigExtendedNonceTest is Helper {
     Vote[] memory votes = new Vote[](2);
     votes[0] = Vote({ owner: OWNERS[a], sig: signature_signHashed(OWNERS_PK[a], domainSeparator, structHash) });
     votes[1] = Vote({ owner: OWNERS[b], sig: signature_signHashed(OWNERS_PK[b], domainSeparator, structHash) });
-    return abi.encode(votes);
+    return VoteEncoding.sortVotes(abi.encode(votes));
   }
 
   function _exec(address to, uint256 value, bytes memory data, uint256 nonce_, bytes memory sigs) internal {

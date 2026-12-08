@@ -721,6 +721,89 @@ export async function MyMultiSigStandardTests(deploymentType = DeploymentType.Si
       expect(await mockERC20.balanceOf(owner02.address)).to.be.equal(0)
     })
 
+    describe('Votes sorted strictly ascending by owner', function () {
+      const byAddress = (a: any, b: any) => (BigInt(a.address) < BigInt(b.address) ? -1 : 1)
+      const calldata = () => contract.interface.encodeFunctionData('addOwner(address)', [user02.address])
+
+      // One vote per owner, in the given order (no sorting).
+      const votesOf = async (owners: any[], data: string) => {
+        const votes: { owner: string; sig: string }[] = []
+        for (const o of owners) {
+          const blob = await Helper.prepareSignatures(contract, [o], contract.target, Helper.ZERO, data)
+          votes.push(
+            ...ethers.AbiCoder.defaultAbiCoder()
+              .decode(['tuple(address owner, bytes sig)[]'], blob)[0]
+              .map((v: any) => ({ owner: v.owner, sig: v.sig })),
+          )
+        }
+        return votes
+      }
+
+      const exec = async (blob: string, data: string, error?: string) => {
+        await Helper.execTransaction(
+          contract,
+          owner01,
+          [],
+          contract.target,
+          Helper.ZERO,
+          data,
+          Helper.DEFAULT_GAS,
+          error,
+          error ? undefined : ['OwnerAdded'],
+          blob,
+        )
+        expect(await contract.isOwner(user02.address)).to.equal(!error)
+      }
+
+      it('executes with votes sorted ascending', async function () {
+        const data = calldata()
+        const [a, b] = [owner01, owner02, owner03].sort(byAddress)
+        await exec(Helper.encodeVotes(await votesOf([a, b], data), false), data)
+      })
+
+      it('rejects the same votes in descending order', async function () {
+        const data = calldata()
+        const [a, b] = [owner01, owner02, owner03].sort(byAddress)
+        await exec(Helper.encodeVotes(await votesOf([b, a], data), false), data, Helper.errors.INVALID_SIGNATURES)
+      })
+
+      it('rejects a duplicated owner', async function () {
+        const data = calldata()
+        const [a] = [owner01, owner02, owner03].sort(byAddress)
+        await exec(Helper.encodeVotes(await votesOf([a, a], data), false), data, Helper.errors.INVALID_SIGNATURES)
+      })
+
+      it('rejects an out-of-order pair even when enough valid votes exist', async function () {
+        const data = calldata()
+        const [a, b, c] = [owner01, owner02, owner03].sort(byAddress)
+        // b, a would already reach threshold 2 but a <= b: whole check fails.
+        await exec(Helper.encodeVotes(await votesOf([b, a, c], data), false), data, Helper.errors.INVALID_SIGNATURES)
+      })
+
+      it('ignores an out-of-order vote placed after the threshold is reached', async function () {
+        const data = calldata()
+        const [a, b] = [owner01, owner02, owner03].sort(byAddress)
+        await exec(Helper.encodeVotes(await votesOf([a, b, a], data), false), data)
+      })
+
+      it('counts on-chain approvals plus sorted votes wherever the approver sorts', async function () {
+        const data = calldata()
+        const sorted = [owner01, owner02, owner03].sort(byAddress)
+        const hash = await contract.generateHash(contract.target, Helper.ZERO, data, Helper.DEFAULT_GAS, 0n, 0)
+        // Approver sorts last: its on-chain approval is outside the ordering.
+        await Helper.approveHash(contract, sorted[2], hash)
+        await exec(Helper.encodeVotes(await votesOf([sorted[0]], data), false), data)
+      })
+
+      it('counts an approver that sorts first together with a later off-chain vote', async function () {
+        const data = calldata()
+        const sorted = [owner01, owner02, owner03].sort(byAddress)
+        const hash = await contract.generateHash(contract.target, Helper.ZERO, data, Helper.DEFAULT_GAS, 0n, 0)
+        await Helper.approveHash(contract, sorted[0], hash)
+        await exec(Helper.encodeVotes(await votesOf([sorted[1]], data), false), data)
+      })
+    })
+
     describe('approveHash - safe-style on-chain approvals', function () {
       const hashForAddUser01AtNonce = async (contract: any, nonce: any) =>
         await contract.generateHash(
@@ -1506,7 +1589,7 @@ export async function MyMultiSigStandardTests(deploymentType = DeploymentType.Si
         expect(await contract.getApprovedOwners(hash)).to.have.lengthOf(2)
 
         // Execute with no ECDSA votes: the two approvals reach the threshold.
-        const emptyVotes = ethers.AbiCoder.defaultAbiCoder().encode(['tuple(address owner, bytes sig)[]'], [[]])
+        const emptyVotes = Helper.encodeVotes([])
         await Helper.execTransaction(
           contract,
           owner01,
@@ -2745,57 +2828,37 @@ export async function MyMultiSigExtendedTests(deploymentType = DeploymentType.Si
         const { hash } = await dummyTxHashFieldsAndHash()
         const sig1 = await Helper.signWalletMessage(contract, owner01, hash)
         const sig2 = await Helper.signWalletMessage(contract, owner02, hash)
-        const blob = ethers.AbiCoder.defaultAbiCoder().encode(
-          ['tuple(address owner, bytes sig)[]'],
-          [
-            [
-              { owner: owner01.address, sig: sig1 },
-              { owner: owner02.address, sig: sig2 },
-            ],
-          ],
-        )
+        const blob = Helper.encodeVotes([
+          { owner: owner01.address, sig: sig1 },
+          { owner: owner02.address, sig: sig2 },
+        ])
         expect(await contract.connect(user01)['isValidSignature(bytes32,bytes)'](hash, blob)).to.equal(MAGIC)
       })
 
       it('rejects owner votes signed over the raw hash (pre-0.5.2 format)', async function () {
         const { hash } = await dummyTxHashFieldsAndHash()
-        const blob = ethers.AbiCoder.defaultAbiCoder().encode(
-          ['tuple(address owner, bytes sig)[]'],
-          [
-            [
-              { owner: owner01.address, sig: await Helper.signDigest(owner01, hash) },
-              { owner: owner02.address, sig: await Helper.signDigest(owner02, hash) },
-            ],
-          ],
-        )
+        const blob = Helper.encodeVotes([
+          { owner: owner01.address, sig: await Helper.signDigest(owner01, hash) },
+          { owner: owner02.address, sig: await Helper.signDigest(owner02, hash) },
+        ])
         expect(await contract.connect(user01)['isValidSignature(bytes32,bytes)'](hash, blob)).to.equal('0xffffffff')
       })
 
       it('rejects transaction signatures for the same hash (a vote is not a tx approval)', async function () {
         const { fields, hash } = await dummyTxHashFieldsAndHash()
-        const blob = ethers.AbiCoder.defaultAbiCoder().encode(
-          ['tuple(address owner, bytes sig)[]'],
-          [
-            [
-              { owner: owner01.address, sig: await Helper.signEip712Hash(contract, owner01, fields) },
-              { owner: owner02.address, sig: await Helper.signEip712Hash(contract, owner02, fields) },
-            ],
-          ],
-        )
+        const blob = Helper.encodeVotes([
+          { owner: owner01.address, sig: await Helper.signEip712Hash(contract, owner01, fields) },
+          { owner: owner02.address, sig: await Helper.signEip712Hash(contract, owner02, fields) },
+        ])
         expect(await contract.connect(user01)['isValidSignature(bytes32,bytes)'](hash, blob)).to.equal('0xffffffff')
       })
 
       it('a vote blob for one wallet does not validate on a sibling wallet with the same owners', async function () {
         const hash = ethers.keccak256(ethers.toUtf8Bytes('Permit2 PermitSingle digest'))
-        const blob = ethers.AbiCoder.defaultAbiCoder().encode(
-          ['tuple(address owner, bytes sig)[]'],
-          [
-            [
-              { owner: owner01.address, sig: await Helper.signWalletMessage(contract, owner01, hash) },
-              { owner: owner02.address, sig: await Helper.signWalletMessage(contract, owner02, hash) },
-            ],
-          ],
-        )
+        const blob = Helper.encodeVotes([
+          { owner: owner01.address, sig: await Helper.signWalletMessage(contract, owner01, hash) },
+          { owner: owner02.address, sig: await Helper.signWalletMessage(contract, owner02, hash) },
+        ])
         expect(await contract.connect(user01)['isValidSignature(bytes32,bytes)'](hash, blob)).to.equal(MAGIC)
         const sibling = await Helper.setupContract(Helper.CONTRACT_NAME, [
           owner01.address,
@@ -2808,10 +2871,7 @@ export async function MyMultiSigExtendedTests(deploymentType = DeploymentType.Si
       it('returns a non-magic value when threshold is not met (1/2)', async function () {
         const { hash } = await dummyTxHashFieldsAndHash()
         const sig1 = await Helper.signWalletMessage(contract, owner01, hash)
-        const blob = ethers.AbiCoder.defaultAbiCoder().encode(
-          ['tuple(address owner, bytes sig)[]'],
-          [[{ owner: owner01.address, sig: sig1 }]],
-        )
+        const blob = Helper.encodeVotes([{ owner: owner01.address, sig: sig1 }])
         expect(await contract.connect(user01)['isValidSignature(bytes32,bytes)'](hash, blob)).to.equal('0xffffffff')
       })
 
@@ -2822,15 +2882,10 @@ export async function MyMultiSigExtendedTests(deploymentType = DeploymentType.Si
         // `owner = user02` which fails `_owners[user02]`.
         const sig1 = await Helper.signWalletMessage(contract, owner01, hash)
         const sig2 = await Helper.signWalletMessage(contract, user02, hash)
-        const blob = ethers.AbiCoder.defaultAbiCoder().encode(
-          ['tuple(address owner, bytes sig)[]'],
-          [
-            [
-              { owner: owner01.address, sig: sig1 },
-              { owner: user02.address, sig: sig2 },
-            ],
-          ],
-        )
+        const blob = Helper.encodeVotes([
+          { owner: owner01.address, sig: sig1 },
+          { owner: user02.address, sig: sig2 },
+        ])
         expect(await contract.connect(user01)['isValidSignature(bytes32,bytes)'](hash, blob)).to.equal('0xffffffff')
       })
 
@@ -2838,15 +2893,10 @@ export async function MyMultiSigExtendedTests(deploymentType = DeploymentType.Si
         const { hash } = await dummyTxHashFieldsAndHash()
         // Threshold is 2 — one owner voting twice must NOT reach it.
         const sig1 = await Helper.signWalletMessage(contract, owner01, hash)
-        const blob = ethers.AbiCoder.defaultAbiCoder().encode(
-          ['tuple(address owner, bytes sig)[]'],
-          [
-            [
-              { owner: owner01.address, sig: sig1 },
-              { owner: owner01.address, sig: sig1 },
-            ],
-          ],
-        )
+        const blob = Helper.encodeVotes([
+          { owner: owner01.address, sig: sig1 },
+          { owner: owner01.address, sig: sig1 },
+        ])
         expect(await contract.connect(user01)['isValidSignature(bytes32,bytes)'](hash, blob)).to.equal('0xffffffff')
       })
 
@@ -2857,18 +2907,12 @@ export async function MyMultiSigExtendedTests(deploymentType = DeploymentType.Si
         const walletHash = await contract.getMessageHash(ethers.AbiCoder.defaultAbiCoder().encode(['bytes32'], [hash]))
         await Helper.approveHash(contract, owner01, walletHash)
         const sig1 = await Helper.signWalletMessage(contract, owner01, hash)
-        const blob = ethers.AbiCoder.defaultAbiCoder().encode(
-          ['tuple(address owner, bytes sig)[]'],
-          [[{ owner: owner01.address, sig: sig1 }]],
-        )
+        const blob = Helper.encodeVotes([{ owner: owner01.address, sig: sig1 }])
         // owner01's on-chain approval + owner01's sig = 1 unique voter < threshold 2.
         expect(await contract.connect(user01)['isValidSignature(bytes32,bytes)'](hash, blob)).to.equal('0xffffffff')
         // A second DISTINCT owner still gets the payload over the line.
         const sig2 = await Helper.signWalletMessage(contract, owner02, hash)
-        const blob2 = ethers.AbiCoder.defaultAbiCoder().encode(
-          ['tuple(address owner, bytes sig)[]'],
-          [[{ owner: owner02.address, sig: sig2 }]],
-        )
+        const blob2 = Helper.encodeVotes([{ owner: owner02.address, sig: sig2 }])
         expect(await contract.connect(user01)['isValidSignature(bytes32,bytes)'](hash, blob2)).to.equal(MAGIC)
       })
 
@@ -2884,15 +2928,10 @@ export async function MyMultiSigExtendedTests(deploymentType = DeploymentType.Si
         const malleatedS = ethers.zeroPadValue(ethers.toBeHex(SECP256K1_N - BigInt(split.s), 32), 32)
         const malleatedV = split.v === 27 ? 28 : 27
         const malleatedSig = ethers.hexlify(ethers.concat([split.r, malleatedS, ethers.toBeHex(malleatedV, 1)]))
-        const blob = ethers.AbiCoder.defaultAbiCoder().encode(
-          ['tuple(address owner, bytes sig)[]'],
-          [
-            [
-              { owner: owner01.address, sig: sig1 },
-              { owner: owner02.address, sig: malleatedSig },
-            ],
-          ],
-        )
+        const blob = Helper.encodeVotes([
+          { owner: owner01.address, sig: sig1 },
+          { owner: owner02.address, sig: malleatedSig },
+        ])
         expect(await contract.connect(user01)['isValidSignature(bytes32,bytes)'](hash, blob)).to.equal('0xffffffff')
       })
 
@@ -2914,15 +2953,10 @@ export async function MyMultiSigExtendedTests(deploymentType = DeploymentType.Si
         )
         const innerSig1 = await Helper.signWalletMessage(inner, owner01, outerWalletHash)
         const innerSig2 = await Helper.signWalletMessage(inner, owner02, outerWalletHash)
-        const innerBlob = ethers.AbiCoder.defaultAbiCoder().encode(
-          ['tuple(address owner, bytes sig)[]'],
-          [
-            [
-              { owner: owner01.address, sig: innerSig1 },
-              { owner: owner02.address, sig: innerSig2 },
-            ],
-          ],
-        )
+        const innerBlob = Helper.encodeVotes([
+          { owner: owner01.address, sig: innerSig1 },
+          { owner: owner02.address, sig: innerSig2 },
+        ])
         // Sanity check: inner's own EIP-1271 entry returns the magic.
         expect(await inner['isValidSignature(bytes32,bytes)'](outerWalletHash, innerBlob)).to.equal(MAGIC)
 
@@ -2936,37 +2970,21 @@ export async function MyMultiSigExtendedTests(deploymentType = DeploymentType.Si
         await Helper.addOwner(contract, owner01, [owner01, owner02], inner2.target)
         const inner2Sig1 = await Helper.signWalletMessage(inner2, owner02, outerWalletHash)
         const inner2Sig2 = await Helper.signWalletMessage(inner2, owner03, outerWalletHash)
-        const inner2Blob = ethers.AbiCoder.defaultAbiCoder().encode(
-          ['tuple(address owner, bytes sig)[]'],
-          [
-            [
-              { owner: owner02.address, sig: inner2Sig1 },
-              { owner: owner03.address, sig: inner2Sig2 },
-            ],
-          ],
-        )
-        const outerBlob = ethers.AbiCoder.defaultAbiCoder().encode(
-          ['tuple(address owner, bytes sig)[]'],
-          [
-            [
-              { owner: inner.target, sig: innerBlob },
-              { owner: inner2.target, sig: inner2Blob },
-            ],
-          ],
-        )
+        const inner2Blob = Helper.encodeVotes([
+          { owner: owner02.address, sig: inner2Sig1 },
+          { owner: owner03.address, sig: inner2Sig2 },
+        ])
+        const outerBlob = Helper.encodeVotes([
+          { owner: inner.target, sig: innerBlob },
+          { owner: inner2.target, sig: inner2Blob },
+        ])
         // Diagnostic: try with just inner (1 vote) — threshold is 2, should be non-magic.
-        const oneVoteBlob = ethers.AbiCoder.defaultAbiCoder().encode(
-          ['tuple(address owner, bytes sig)[]'],
-          [[{ owner: inner.target, sig: innerBlob }]],
-        )
+        const oneVoteBlob = Helper.encodeVotes([{ owner: inner.target, sig: innerBlob }])
         expect(await contract.connect(user01)['isValidSignature(bytes32,bytes)'](hash, oneVoteBlob)).to.equal(
           '0xffffffff',
         )
         // Diagnostic: try with just inner2 — same.
-        const oneVoteBlob2 = ethers.AbiCoder.defaultAbiCoder().encode(
-          ['tuple(address owner, bytes sig)[]'],
-          [[{ owner: inner2.target, sig: inner2Blob }]],
-        )
+        const oneVoteBlob2 = Helper.encodeVotes([{ owner: inner2.target, sig: inner2Blob }])
         expect(await contract.connect(user01)['isValidSignature(bytes32,bytes)'](hash, oneVoteBlob2)).to.equal(
           '0xffffffff',
         )
@@ -2992,37 +3010,75 @@ export async function MyMultiSigExtendedTests(deploymentType = DeploymentType.Si
         )
         const sig1 = await Helper.signWalletMessage(inner, owner01, outerWalletHash)
         const sig2 = await Helper.signWalletMessage(inner, owner02, outerWalletHash)
-        const innerBlob = ethers.AbiCoder.defaultAbiCoder().encode(
-          ['tuple(address owner, bytes sig)[]'],
-          [
-            [
-              { owner: owner01.address, sig: sig1 },
-              { owner: owner02.address, sig: sig2 },
-            ],
-          ],
-        )
-        const outerBlob = ethers.AbiCoder.defaultAbiCoder().encode(
-          ['tuple(address owner, bytes sig)[]'],
-          [[{ owner: inner.target, sig: innerBlob }]],
-        )
+        const innerBlob = Helper.encodeVotes([
+          { owner: owner01.address, sig: sig1 },
+          { owner: owner02.address, sig: sig2 },
+        ])
+        const outerBlob = Helper.encodeVotes([{ owner: inner.target, sig: innerBlob }])
         expect(await contract.connect(user01)['isValidSignature(bytes32,bytes)'](wrongHash, outerBlob)).to.equal(
           '0xffffffff',
         )
+      })
+
+      describe('vote ordering', function () {
+        const byAddress = (a: any, b: any) => (BigInt(a.address) < BigInt(b.address) ? -1 : 1)
+
+        const voteFor = async (owner: any, hash: string) => ({
+          owner: owner.address,
+          sig: await Helper.signWalletMessage(contract, owner, hash),
+        })
+
+        it('accepts sorted votes, rejects them reversed, duplicated or with one misordered pair', async function () {
+          const { hash } = await dummyTxHashFieldsAndHash()
+          const [a, b, c] = [owner01, owner02, owner03].sort(byAddress)
+          const [va, vb, vc] = [await voteFor(a, hash), await voteFor(b, hash), await voteFor(c, hash)]
+          const check = async (votes: any[]) =>
+            await contract.connect(user01)['isValidSignature(bytes32,bytes)'](hash, Helper.encodeVotes(votes, false))
+          expect(await check([va, vb])).to.equal(MAGIC)
+          expect(await check([vb, va])).to.equal('0xffffffff')
+          expect(await check([va, va])).to.equal('0xffffffff')
+          expect(await check([vb, va, vc])).to.equal('0xffffffff')
+        })
+
+        it('ignores an out-of-order vote placed after the threshold is reached', async function () {
+          const { hash } = await dummyTxHashFieldsAndHash()
+          const [a, b] = [owner01, owner02, owner03].sort(byAddress)
+          const [va, vb] = [await voteFor(a, hash), await voteFor(b, hash)]
+          const blob = Helper.encodeVotes([va, vb, va], false)
+          expect(await contract.connect(user01)['isValidSignature(bytes32,bytes)'](hash, blob)).to.equal(MAGIC)
+        })
+
+        it('sorts EIP-1271 contract owners by the contract address', async function () {
+          const Inner = await ethers.getContractFactory(Helper.CONTRACT_NAME)
+          const inner = await Inner.deploy('Inner', [owner01.address, owner02.address], 2)
+          await inner.waitForDeployment()
+          await Helper.addOwner(contract, owner01, [owner01, owner02, owner03], inner.target)
+          const { hash } = await dummyTxHashFieldsAndHash()
+          const walletHash = await contract.getMessageHash(
+            ethers.AbiCoder.defaultAbiCoder().encode(['bytes32'], [hash]),
+          )
+          const innerBlob = Helper.encodeVotes([
+            { owner: owner01.address, sig: await Helper.signWalletMessage(inner, owner01, walletHash) },
+            { owner: owner02.address, sig: await Helper.signWalletMessage(inner, owner02, walletHash) },
+          ])
+          const contractVote = { owner: inner.target as string, sig: innerBlob }
+          const eoaVote = await voteFor(owner03, hash)
+          const sorted = [contractVote, eoaVote].sort((x, y) => (BigInt(x.owner) < BigInt(y.owner) ? -1 : 1))
+          const good = Helper.encodeVotes(sorted, false)
+          const bad = Helper.encodeVotes([...sorted].reverse(), false)
+          expect(await contract.connect(user01)['isValidSignature(bytes32,bytes)'](hash, good)).to.equal(MAGIC)
+          expect(await contract.connect(user01)['isValidSignature(bytes32,bytes)'](hash, bad)).to.equal('0xffffffff')
+        })
       })
 
       it('does not mutate state: nonce / approvals unchanged across repeated calls', async function () {
         const { hash } = await dummyTxHashFieldsAndHash()
         const sig1 = await Helper.signWalletMessage(contract, owner01, hash)
         const sig2 = await Helper.signWalletMessage(contract, owner02, hash)
-        const blob = ethers.AbiCoder.defaultAbiCoder().encode(
-          ['tuple(address owner, bytes sig)[]'],
-          [
-            [
-              { owner: owner01.address, sig: sig1 },
-              { owner: owner02.address, sig: sig2 },
-            ],
-          ],
-        )
+        const blob = Helper.encodeVotes([
+          { owner: owner01.address, sig: sig1 },
+          { owner: owner02.address, sig: sig2 },
+        ])
         const nonceBefore = await contract.nonce()
         for (let i = 0; i < 3; i++) {
           expect(await contract.connect(user01)['isValidSignature(bytes32,bytes)'](hash, blob)).to.equal(MAGIC)
@@ -3076,27 +3132,17 @@ export async function MyMultiSigExtendedTests(deploymentType = DeploymentType.Si
         // MyMultiSigMessage(abi.encode(txHash)) under the inner wallet's domain.
         const innerSig1 = await Helper.signWalletMessage(inner, owner01, txHash)
         const innerSig2 = await Helper.signWalletMessage(inner, owner02, txHash)
-        const innerBlob = ethers.AbiCoder.defaultAbiCoder().encode(
-          ['tuple(address owner, bytes sig)[]'],
-          [
-            [
-              { owner: owner01.address, sig: innerSig1 },
-              { owner: owner02.address, sig: innerSig2 },
-            ],
-          ],
-        )
+        const innerBlob = Helper.encodeVotes([
+          { owner: owner01.address, sig: innerSig1 },
+          { owner: owner02.address, sig: innerSig2 },
+        ])
         // Sanity: inner's isValidSignature confirms innerBlob is valid.
         expect(await inner['isValidSignature(bytes32,bytes)'](txHash, innerBlob)).to.equal(MAGIC)
 
-        const outerBlob = ethers.AbiCoder.defaultAbiCoder().encode(
-          ['tuple(address owner, bytes sig)[]'],
-          [
-            [
-              { owner: owner01.address, sig: eoaSig },
-              { owner: inner.target, sig: innerBlob },
-            ],
-          ],
-        )
+        const outerBlob = Helper.encodeVotes([
+          { owner: owner01.address, sig: eoaSig },
+          { owner: inner.target, sig: innerBlob },
+        ])
         await Helper.execTransaction(
           contract,
           owner01,
@@ -3130,15 +3176,10 @@ export async function MyMultiSigExtendedTests(deploymentType = DeploymentType.Si
         const wrongHash = ethers.hexlify(ethers.randomBytes(32))
         const innerSig1 = await Helper.signWalletMessage(inner, owner01, wrongHash)
         const innerSig2 = await Helper.signWalletMessage(inner, owner02, wrongHash)
-        const innerBlob = ethers.AbiCoder.defaultAbiCoder().encode(
-          ['tuple(address owner, bytes sig)[]'],
-          [
-            [
-              { owner: owner01.address, sig: innerSig1 },
-              { owner: owner02.address, sig: innerSig2 },
-            ],
-          ],
-        )
+        const innerBlob = Helper.encodeVotes([
+          { owner: owner01.address, sig: innerSig1 },
+          { owner: owner02.address, sig: innerSig2 },
+        ])
         const eoaSig = await Helper.signMultiSigTxn(
           contract.target,
           owner01,
@@ -3148,15 +3189,10 @@ export async function MyMultiSigExtendedTests(deploymentType = DeploymentType.Si
           Helper.DEFAULT_GAS,
           nonce,
         )
-        const outerBlob = ethers.AbiCoder.defaultAbiCoder().encode(
-          ['tuple(address owner, bytes sig)[]'],
-          [
-            [
-              { owner: owner01.address, sig: eoaSig },
-              { owner: inner.target, sig: innerBlob },
-            ],
-          ],
-        )
+        const outerBlob = Helper.encodeVotes([
+          { owner: owner01.address, sig: eoaSig },
+          { owner: inner.target, sig: innerBlob },
+        ])
         await Helper.execTransaction(
           contract,
           owner01,
