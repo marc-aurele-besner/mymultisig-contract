@@ -470,11 +470,13 @@ export const takeOverOwnership = async (
   submitter: Wallet,
   originalOwner: `0x${string}`,
   errorMsg?: string,
+  prevOwnerArg?: string,
 ) => {
+  const prevOwner = prevOwnerArg ?? (await prevOwnerOf(contract, originalOwner))
   if (!errorMsg) {
     const originalOwnerSettings = await contract.ownerSettings(originalOwner)
 
-    const tx = await contract.connect(submitter).takeOverOwnership(originalOwner)
+    const tx = await contract.connect(submitter).takeOverOwnership(prevOwner, originalOwner)
     await tx.wait()
 
     const finalOwnerSettings = await contract.ownerSettings(originalOwner)
@@ -483,7 +485,7 @@ export const takeOverOwnership = async (
     expect(await contract.isOwner(originalOwner)).to.be.false
     // expect(finalOwnerSettings.delegate).to.be.equal(ethers.ZeroAddress)
   } else {
-    await expect(contract.connect(submitter).takeOverOwnership(originalOwner)).to.be.revertedWithCustomError(
+    await expect(contract.connect(submitter).takeOverOwnership(prevOwner, originalOwner)).to.be.revertedWithCustomError(
       contract,
       errorMsg,
     )
