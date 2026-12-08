@@ -186,7 +186,7 @@ abstract contract MyMultiSigFactorable {
     string memory contractName,
     address[] memory owners,
     uint16 threshold
-  ) public payable returns (address contractAddress) {
+  ) public returns (address contractAddress) {
     contractAddress = IMyMultiSigDeployer(myMultiSigDeployer).deployMyMultiSig(contractName, owners, threshold);
 
     uint256 newCount = _recordMultiSig(contractAddress, MyMultiSigFactorableModels.CreationType.SIMPLE);
@@ -207,7 +207,7 @@ abstract contract MyMultiSigFactorable {
     address[] memory owners,
     uint16 threshold,
     bytes32 salt
-  ) public payable returns (address contractAddress) {
+  ) public returns (address contractAddress) {
     contractAddress = IMyMultiSigDeployer(myMultiSigDeployer).deployMyMultiSigDeterministic(
       computeSalt(msg.sender, salt),
       contractName,
@@ -251,7 +251,7 @@ abstract contract MyMultiSigFactorable {
     uint16 threshold,
     bool isOnlyOwnerRequest,
     address entryPoint
-  ) public payable returns (address contractAddress) {
+  ) public returns (address contractAddress) {
     contractAddress = IMyMultiSigExtendedDeployer(myMultiSigExtendedDeployer).deployMyMultiSigExtended(
       contractName,
       owners,
@@ -279,7 +279,7 @@ abstract contract MyMultiSigFactorable {
     bool isOnlyOwnerRequest,
     address entryPoint,
     bytes32 salt
-  ) public payable returns (address contractAddress) {
+  ) public returns (address contractAddress) {
     contractAddress = IMyMultiSigExtendedDeployer(myMultiSigExtendedDeployer).deployMyMultiSigExtendedDeterministic(
       computeSalt(msg.sender, salt),
       contractName,
@@ -328,7 +328,7 @@ abstract contract MyMultiSigFactorable {
     uint16 threshold,
     bool isOnlyOwnerRequest,
     address entryPoint
-  ) public payable returns (address contractAddress) {
+  ) public returns (address contractAddress) {
     contractAddress = IMyMultiSigAdvancedDeployer(myMultiSigAdvancedDeployer).deployMyMultiSigAdvanced(
       contractName,
       owners,
@@ -357,7 +357,7 @@ abstract contract MyMultiSigFactorable {
     bool isOnlyOwnerRequest,
     address entryPoint,
     bytes32 salt
-  ) public payable returns (address contractAddress) {
+  ) public returns (address contractAddress) {
     contractAddress = IMyMultiSigAdvancedDeployer(myMultiSigAdvancedDeployer).deployMyMultiSigAdvancedDeterministic(
       computeSalt(msg.sender, salt),
       contractName,

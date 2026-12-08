@@ -147,7 +147,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     createDeterministicMultiSig: TypedContractMethod<
       [contractName: string, owners: AddressLike[], threshold: BigNumberish, salt: BytesLike, ],
       [string],
-      'payable'
+      'nonpayable'
     >
     
 
@@ -155,7 +155,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     createDeterministicMyMultiSigAdvanced: TypedContractMethod<
       [contractName: string, owners: AddressLike[], threshold: BigNumberish, isOnlyOwnerRequest: boolean, entryPoint: AddressLike, salt: BytesLike, ],
       [string],
-      'payable'
+      'nonpayable'
     >
     
 
@@ -163,7 +163,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     createDeterministicMyMultiSigExtended: TypedContractMethod<
       [contractName: string, owners: AddressLike[], threshold: BigNumberish, isOnlyOwnerRequest: boolean, entryPoint: AddressLike, salt: BytesLike, ],
       [string],
-      'payable'
+      'nonpayable'
     >
     
 
@@ -171,7 +171,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     createMultiSig: TypedContractMethod<
       [contractName: string, owners: AddressLike[], threshold: BigNumberish, ],
       [string],
-      'payable'
+      'nonpayable'
     >
     
 
@@ -179,7 +179,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     createMyMultiSigAdvanced: TypedContractMethod<
       [contractName: string, owners: AddressLike[], threshold: BigNumberish, isOnlyOwnerRequest: boolean, entryPoint: AddressLike, ],
       [string],
-      'payable'
+      'nonpayable'
     >
     
 
@@ -187,7 +187,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     createMyMultiSigExtended: TypedContractMethod<
       [contractName: string, owners: AddressLike[], threshold: BigNumberish, isOnlyOwnerRequest: boolean, entryPoint: AddressLike, ],
       [string],
-      'payable'
+      'nonpayable'
     >
     
 
