@@ -214,7 +214,7 @@ contract MyMultiSigExtendedSensitivityTest is Helper {
     to[0] = address(wallet);
     data[0] = abi.encodeWithSignature('changeThreshold(uint16)', uint16(1));
     to[1] = address(wallet);
-    data[1] = abi.encodeWithSignature('removeOwner(address)', OWNERS[2]);
+    data[1] = abi.encodeWithSignature('removeOwner(address,address)', help_prevOwner(wallet, OWNERS[2]), OWNERS[2]);
 
     for (uint256 k; k < 2; k++) {
       bytes4 sel = k == 0 ? MyMultiSig.multiRequestStrict.selector : MyMultiSig.multiRequest.selector;

@@ -185,6 +185,10 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   /// @notice `removeOwner` was called for an address that is not a current
   ///         owner.
   error OwnerToRemoveMustBeOwner();
+  /// @notice `prevOwner` passed to `removeOwner` / `replaceOwner` is not the
+  ///         entry pointing at the owner being removed or replaced in the
+  ///         owners linked list.
+  error InvalidPrevOwner();
   error NotOwner();
   error NotEnoughGas();
   error OwnerAlreadyExists();
@@ -1015,24 +1019,12 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
     _addOwner(owner);
   }
 
-  /// @notice Removes an owner
-  /// @param owner The owner to be removed.
-  /// @dev This function can only be called inside a multisig transaction.
-
-  function _removeOwner(address owner) internal virtual {
-    if (!isOwner(owner)) revert OwnerToRemoveMustBeOwner();
-    if (_ownerCount <= _threshold) revert CannotRemoveOwnerBelowThreshold();
-    _ownersNext[_findPrevOwner(owner)] = _ownersNext[owner];
-    delete _ownersNext[owner];
-    --_ownerCount;
-    emit OwnerRemoved(owner);
-  }
-
   /// @dev Walks the owners linked list to find the entry pointing at
   ///      `owner`. The caller has already verified `owner` is a current
-  ///      owner, so the walk always terminates. O(n) SLOADs, but owner
-  ///      removal / replacement is a rare admin action.
-  function _findPrevOwner(address owner) private view returns (address prev) {
+  ///      owner, so the walk always terminates. Only used where the caller
+  ///      cannot supply `prevOwner` (the permissionless
+  ///      `takeOverOwnership` path in `MyMultiSigExtended`).
+  function _findPrevOwner(address owner) internal view returns (address prev) {
     prev = _SENTINEL_OWNER;
     address cursor = _ownersNext[_SENTINEL_OWNER];
     while (cursor != owner) {
@@ -1042,11 +1034,29 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   }
 
   /// @notice Removes an owner
+  /// @param prevOwner The entry pointing at `owner` in the owners linked list.
   /// @param owner The owner to be removed.
   /// @dev This function can only be called inside a multisig transaction.
+  function _removeOwner(address prevOwner, address owner) internal virtual {
+    if (!isOwner(owner)) revert OwnerToRemoveMustBeOwner();
+    if (_ownerCount <= _threshold) revert CannotRemoveOwnerBelowThreshold();
+    if (_ownersNext[prevOwner] != owner) revert InvalidPrevOwner();
+    _ownersNext[prevOwner] = _ownersNext[owner];
+    delete _ownersNext[owner];
+    --_ownerCount;
+    emit OwnerRemoved(owner);
+  }
 
-  function removeOwner(address owner) public virtual onlyThis {
-    _removeOwner(owner);
+  /// @notice Removes an owner
+  /// @param prevOwner The entry pointing at `owner` in the owners linked
+  ///        list: the owner listed just before it (see `getOwners`), or
+  ///        `address(0x1)` when `owner` is first in the list.
+  /// @param owner The owner to be removed.
+  /// @dev This function can only be called inside a multisig transaction.
+  ///      Reverts with `InvalidPrevOwner` when `prevOwner` does not point
+  ///      at `owner`.
+  function removeOwner(address prevOwner, address owner) public virtual onlyThis {
+    _removeOwner(prevOwner, owner);
   }
 
   /// @notice Changes the threshold
@@ -1067,25 +1077,32 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   }
 
   /// @notice Replaces an owner with a new owner
+  /// @param prevOwner The entry pointing at `oldOwner` in the owners linked
+  ///        list: the owner listed just before it (see `getOwners`), or
+  ///        `address(0x1)` when `oldOwner` is first in the list.
   /// @param oldOwner The owner to be replaced.
   /// @param newOwner The new owner.
   /// @dev This function can only be called inside a multisig transaction.
-  function replaceOwner(address oldOwner, address newOwner) public virtual onlyThis {
-    _replaceOwner(oldOwner, newOwner);
+  ///      Reverts with `InvalidPrevOwner` when `prevOwner` does not point
+  ///      at `oldOwner`.
+  function replaceOwner(address prevOwner, address oldOwner, address newOwner) public virtual onlyThis {
+    _replaceOwner(prevOwner, oldOwner, newOwner);
   }
 
   /// @notice Replaces an owner with a new owner (internal)
+  /// @param prevOwner The entry pointing at `oldOwner` in the owners linked list.
   /// @param oldOwner The owner to be replaced.
   /// @param newOwner The new owner.
   /// @dev This function can only be called inside a multisig transaction.
-  function _replaceOwner(address oldOwner, address newOwner) internal virtual {
+  function _replaceOwner(address prevOwner, address oldOwner, address newOwner) internal virtual {
     if (!isOwner(oldOwner)) revert OldOwnerMustBeOwner();
     if (isOwner(newOwner)) revert NewOwnerMustNotBeOwner();
     if (newOwner == address(0) || newOwner == _SENTINEL_OWNER) revert NewOwnerMustNotBeZero();
     // Splice the new owner into the old owner's position in the linked
     // list, so list order is preserved.
+    if (_ownersNext[prevOwner] != oldOwner) revert InvalidPrevOwner();
     _ownersNext[newOwner] = _ownersNext[oldOwner];
-    _ownersNext[_findPrevOwner(oldOwner)] = newOwner;
+    _ownersNext[prevOwner] = newOwner;
     delete _ownersNext[oldOwner];
     emit OwnerRemoved(oldOwner);
     emit OwnerAdded(newOwner);
