@@ -25,27 +25,6 @@ export interface SetupContractReturn {
   threshold: number
 }
 
-// Manual ERC1967-style transparent proxy deployment. The Hardhat v3
-// ecosystem has no `@openzeppelin/hardhat-upgrades` plugin (yet), but the
-// `MockTransparentUpgradeableProxy` mock the repo already ships under
-// `contracts/mocks/` is the same wrapper a v2 `upgrades.deployProxy`
-// would produce. We deploy the implementation, then the proxy pointing
-// at it with the `initialize()` selector as the bootstrap call.
-const deployProxy = async (
-  implementationFactory: any,
-  constructorArgs: any[],
-  deployerAddress: string,
-  initCalldata: string,
-  overrides: { gasLimit?: number } = {},
-) => {
-  const implementation = await implementationFactory.deploy(...constructorArgs, overrides)
-  await implementation.waitForDeployment()
-  const proxyFactory = await ethers.getContractFactory('MockTransparentUpgradeableProxy')
-  const proxy = await proxyFactory.deploy(implementation.target, deployerAddress, initCalldata, overrides)
-  await proxy.waitForDeployment()
-  return { implementation, proxy }
-}
-
 // Lightweight replacement for `deployment-tool`'s `addressBook`. The address
 // book only persists to disk on live networks; on `hardhat`/`localhost`/
 // `anvil` the original implementation was a no-op.
@@ -152,35 +131,16 @@ const setupContract = async (
     )
     await myMultiSigAdvancedDeployer.waitForDeployment()
 
-    // Manual transparent-proxy deployment replacing `upgrades.deployProxy`.
+    // The factory is immutable: deploy it directly with its constructor.
+    // No proxy, no ProxyAdmin, no initialize call.
     ContractFactory = await ethers.getContractFactory(contractName)
-    const implementationContract = await ContractFactory.deploy(
+    contract = await ContractFactory.deploy(
       myMultiSigDeployer.target,
       myMultiSigExtendedDeployer.target,
       myMultiSigAdvancedDeployer.target,
       deployOverrides,
     )
-    await implementationContract.waitForDeployment()
-
-    // `MyMultiSigFactory.initialize()` is the bootstrap call. The Hardhat v3
-    // ecosystem lacks a v3 `oz-upgrades` plugin, so we encode the selector
-    // by hand and pass it as the proxy's `_data`.
-    const initFragment = ContractFactory.interface.getFunction('initialize')
-    const initCalldata = ContractFactory.interface.encodeFunctionData(initFragment, [])
-
-    const ProxyAdminFactory = await ethers.getContractFactory('MockProxyAdmin')
-    const proxyAdmin = await ProxyAdminFactory.deploy(deployOverrides)
-    await proxyAdmin.waitForDeployment()
-
-    const ProxyFactory = await ethers.getContractFactory('MockTransparentUpgradeableProxy')
-    const proxy = await ProxyFactory.deploy(
-      implementationContract.target,
-      proxyAdmin.target,
-      initCalldata,
-      deployOverrides,
-    )
-    await proxy.waitForDeployment()
-    contract = implementationContract.attach(proxy.target) as any
+    await contract.waitForDeployment()
   } else {
     if (!deployExtended) {
       ContractFactory = await ethers.getContractFactory(contractName)

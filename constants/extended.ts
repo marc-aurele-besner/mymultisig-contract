@@ -5,7 +5,7 @@
 // `FACTORY_SALT` and `CANONICAL_CREATE2_DEPLOYER` support the CREATE2
 // deployment story: wallet addresses are deterministic given the deployer
 // addresses, so deploying the factory + deployer set at the same addresses
-// on every chain (factory proxy deployed with `FACTORY_SALT` through the
+// on every chain (factory deployed directly with `FACTORY_SALT` through the
 // canonical CREATE2 deployer) makes `createDeterministicMultiSig` /
 // `createDeterministicMyMultiSigExtended` / `createDeterministicMyMultiSigAdvanced`
 // yield the same wallet address on every chain for the same creator, salt
@@ -15,9 +15,9 @@
 // which is identical on every chain. Active as of v0.5.0.
 import { getBytes, hexlify, zeroPadValue } from 'ethers'
 
-// 32-byte salt for the v0.5.0+ factory proxy deploy. The salt itself
+// 32-byte salt for the v0.5.0+ factory deploy. The salt itself
 // becomes part of the address on every chain, so changing it requires
-// re-deploying the factory proxy across all chains.
+// re-deploying the factory across all chains.
 const SALT_SEED = Buffer.from(hexlify(Buffer.from('mymultisig.app/v0.5.0')).slice(2).slice(0, 60), 'hex')
 
 export default {
