@@ -376,6 +376,61 @@ contract MyMultiSigExtendedStrictGuardTest is Helper {
     assertEq(RECIPIENT.balance, 1 ether);
   }
 
+  // ---------- allowance: cap lowered below the amount already spent ----------
+
+  /// @dev Owner 0 spends `spent` under a 5 ether cap, then the wallet lowers
+  ///      the cap to `newCap`, all inside the same 24h period.
+  function _spendThenLowerCap(uint256 spent, uint256 newCap) internal {
+    vm.startPrank(address(wallet));
+    wallet.setDailySpendingLimit(OWNERS[0], 5 ether);
+    vm.stopPrank();
+    bytes memory signature = _allowanceSignature(spent);
+    vm.prank(OWNERS[0]);
+    assertTrue(wallet.execTransactionWithSpendingAllowance(RECIPIENT, spent, '', TXN_GAS, 0, signature));
+    vm.prank(address(wallet));
+    wallet.setDailySpendingLimit(OWNERS[0], newCap);
+  }
+
+  function _expectAllowanceExceeded(uint256 value) internal {
+    bytes memory signature = _allowanceSignature(value);
+    vm.expectRevert(abi.encodeWithSelector(MyMultiSigExtended.DailySpendingLimitExceeded.selector, OWNERS[0], value, 0));
+    vm.prank(OWNERS[0]);
+    wallet.execTransactionWithSpendingAllowance(RECIPIENT, value, '', TXN_GAS, 0, signature);
+  }
+
+  function test_allowance_capLoweredBelowSpent_revertsWithLimitExceeded() public {
+    _spendThenLowerCap(3 ether, 1 ether);
+    assertEq(wallet.spendingLimitRemaining(OWNERS[0]), 0);
+    _expectAllowanceExceeded(1);
+    assertEq(RECIPIENT.balance, 3 ether);
+  }
+
+  function test_allowance_capLoweredToExactlySpent_revertsWithLimitExceeded() public {
+    _spendThenLowerCap(3 ether, 3 ether);
+    assertEq(wallet.spendingLimitRemaining(OWNERS[0]), 0);
+    _expectAllowanceExceeded(1);
+    assertEq(RECIPIENT.balance, 3 ether);
+  }
+
+  function test_allowance_capLoweredBelowSpent_fullyAvailableAfterRollover() public {
+    _spendThenLowerCap(3 ether, 1 ether);
+    vm.warp(block.timestamp + 1 days);
+    assertEq(wallet.spendingLimitRemaining(OWNERS[0]), 1 ether);
+    bytes memory signature = _allowanceSignature(1 ether);
+    vm.prank(OWNERS[0]);
+    assertTrue(wallet.execTransactionWithSpendingAllowance(RECIPIENT, 1 ether, '', TXN_GAS, 0, signature));
+    assertEq(RECIPIENT.balance, 4 ether);
+    assertEq(wallet.spendingLimitRemaining(OWNERS[0]), 0);
+  }
+
+  function test_allowance_capLoweredBelowSpent_zeroValueSpendStillPasses() public {
+    _spendThenLowerCap(3 ether, 1 ether);
+    bytes memory signature = _allowanceSignature(0);
+    vm.prank(OWNERS[0]);
+    assertTrue(wallet.execTransactionWithSpendingAllowance(RECIPIENT, 0, '', TXN_GAS, 0, signature));
+    assertEq(RECIPIENT.balance, 3 ether);
+  }
+
   // ---------- strict mode never locks the wallet ----------
 
   function test_strict_alwaysRevertingGuard_blocksOtherCalls() public {

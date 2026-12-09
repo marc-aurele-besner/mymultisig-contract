@@ -3852,6 +3852,83 @@ export async function MyMultiSigAdvancedTests(deploymentType = DeploymentType.Si
         ).to.be.revertedWithCustomError(contract, error)
       }
 
+      // Spends `spent` under a 5 ether cap, then lowers the cap to `newCap`
+      // inside the same 24h period.
+      const spendThenLowerCap = async (spent: bigint, newCap: bigint) => {
+        await Helper.setDailySpendingLimit(contract, owner01, [owner01, owner02], owner01.address, ethers.parseEther('5'))
+        const sig = await Helper.signAllowanceTxn(
+          contract,
+          owner01,
+          user01.address,
+          spent,
+          '0x',
+          Helper.DEFAULT_GAS,
+          await contract.allowanceNonce(),
+          0,
+        )
+        await (
+          await contract
+            .connect(owner01)
+            .execTransactionWithSpendingAllowance(user01.address, spent, '0x', Helper.DEFAULT_GAS, 0, sig)
+        ).wait()
+        await Helper.setDailySpendingLimit(contract, owner01, [owner01, owner02], owner01.address, newCap)
+      }
+
+      const expectLoweredCapRevert = async () => {
+        const sig = await Helper.signAllowanceTxn(
+          contract,
+          owner01,
+          user01.address,
+          1n,
+          '0x',
+          Helper.DEFAULT_GAS,
+          await contract.allowanceNonce(),
+          0,
+        )
+        await expect(
+          contract
+            .connect(owner01)
+            .execTransactionWithSpendingAllowance(user01.address, 1n, '0x', Helper.DEFAULT_GAS, 0, sig),
+        )
+          .to.be.revertedWithCustomError(contract, 'DailySpendingLimitExceeded')
+          .withArgs(owner01.address, 1n, 0n)
+      }
+
+      it('cap lowered below the amount already spent: 1 wei reverts with DailySpendingLimitExceeded, remaining 0', async function () {
+        await spendThenLowerCap(ethers.parseEther('3'), ethers.parseEther('1'))
+        expect(await contract.spendingLimitRemaining(owner01.address)).to.be.equal(0)
+        await expectLoweredCapRevert()
+      })
+
+      it('cap lowered to exactly the amount spent: 1 wei reverts with DailySpendingLimitExceeded, remaining 0', async function () {
+        await spendThenLowerCap(ethers.parseEther('3'), ethers.parseEther('3'))
+        expect(await contract.spendingLimitRemaining(owner01.address)).to.be.equal(0)
+        await expectLoweredCapRevert()
+      })
+
+      it('lowered cap is fully available again after the 24h rollover', async function () {
+        const newCap = ethers.parseEther('1')
+        await spendThenLowerCap(ethers.parseEther('3'), newCap)
+        await time.increase(60 * 60 * 24)
+        expect(await contract.spendingLimitRemaining(owner01.address)).to.be.equal(newCap)
+        const sig = await Helper.signAllowanceTxn(
+          contract,
+          owner01,
+          user01.address,
+          newCap,
+          '0x',
+          Helper.DEFAULT_GAS,
+          await contract.allowanceNonce(),
+          0,
+        )
+        await (
+          await contract
+            .connect(owner01)
+            .execTransactionWithSpendingAllowance(user01.address, newCap, '0x', Helper.DEFAULT_GAS, 0, sig)
+        ).wait()
+        expect(await contract.spendingLimitRemaining(owner01.address)).to.be.equal(0)
+      })
+
       it('allowance path rejects an ERC-20 transfer (value 0) and leaves the balance untouched', async function () {
         await Helper.setDailySpendingLimit(contract, owner01, [owner01, owner02], owner01.address, 1n)
         const MockERC20 = await ethers.getContractFactory('MockERC20')

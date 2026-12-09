@@ -846,7 +846,9 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     uint256 cap = _dailyLimitPerOwner[recovered];
     if (cap == 0) revert AllowanceLimitNotSet(recovered);
     _rolloverIfNeeded(recovered);
-    uint256 remaining = cap - _dailySpentByOwner[recovered];
+    uint256 spent = _dailySpentByOwner[recovered];
+    // Saturate at zero: the cap may have been lowered below `spent`.
+    uint256 remaining = cap > spent ? cap - spent : 0;
     if (value > remaining) revert DailySpendingLimitExceeded(recovered, value, remaining);
 
     _preExecChecks(to, value, data);
