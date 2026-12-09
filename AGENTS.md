@@ -21,7 +21,7 @@ Do not run `yarn test` (`test.sh`) from automation — it runs `git pull` and `y
 
 - `contracts/MyMultiSig.sol` — base wallet: EIP-712 signed transactions, on-chain hash approvals, EIP-1271, batching (`multiRequest` / `multiRequestStrict`).
 - `contracts/MyMultiSigExtended.sol` — extends the base wallet with inactivity/delegate handover, opt-in timelock / guard / allowlist / allowance / modules, an `operation` byte (CALL vs self-DELEGATECALL) and ERC-4337 v0.7 support.
-- `contracts/abstracts/MyMultiSigFactorable.sol` + `contracts/MyMultiSigFactory.sol` — factory bookkeeping; the factory sits behind a TransparentUpgradeableProxy.
+- `contracts/abstracts/MyMultiSigFactorable.sol` + `contracts/MyMultiSigFactory.sol` — factory bookkeeping; the factory is an immutable plain contract (no proxy).
 - `contracts/MyMultiSig*Deployer.sol` — thin wrappers holding the wallet creation bytecode so the factory stays under the EIP-170 size limit.
 - Foundry tests live in `contracts/test/`, Hardhat tests in `test/`.
 - Foundry invariant tests (`*.invariants.t.sol`, `*.allowanceInvariants.t.sol`) drive the wallets through the handlers in `contracts/test/shared/` (`MultiSigHandler`, `AllowanceHandler`). Runs and depth are set per test with `forge-config` comments, not in `foundry.toml`. A failing invariant is a finding about the wallet: keep the case as a named test, do not weaken the invariant.
@@ -29,7 +29,7 @@ Do not run `yarn test` (`test.sh`) from automation — it runs `git pull` and `y
 ## Storage-layout rules
 
 - **Wallets** (`MyMultiSig`, `MyMultiSigExtended`) are deployed fresh via `new` and are never proxied — their storage layout may change between releases, and new storage is appended at the end of each release block.
-- **The factory** is behind an upgradeable proxy — never reorder, retype, or remove its state variables; only function-body changes and appended variables are safe.
+- **The factory** is immutable: no proxy, no admin, no initializer. Deploy it directly with its constructor.
 
 ## Code conventions
 
