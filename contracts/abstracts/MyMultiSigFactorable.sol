@@ -19,11 +19,8 @@ import '../libs/MyMultiSigFactorableModels.sol';
 ///         limit. Deployer addresses are immutable so they cost nothing at
 ///         runtime.
 abstract contract MyMultiSigFactorable {
-  /// @custom:oz-upgrades-unsafe-allow state-variable-immutable
   address public immutable myMultiSigDeployer;
-  /// @custom:oz-upgrades-unsafe-allow state-variable-immutable
   address public immutable myMultiSigExtendedDeployer;
-  /// @custom:oz-upgrades-unsafe-allow state-variable-immutable
   address public immutable myMultiSigAdvancedDeployer;
 
   uint256 private _multiSigCount;
@@ -52,7 +49,6 @@ abstract contract MyMultiSigFactorable {
     uint16 threshold
   );
 
-  /// @custom:oz-upgrades-unsafe-allow constructor
   constructor(
     address myMultiSigDeployer_,
     address myMultiSigExtendedDeployer_,
