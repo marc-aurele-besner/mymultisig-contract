@@ -1417,7 +1417,7 @@ graceful-fs@^4.1.2, graceful-fs@^4.1.6:
   resolved "https://registry.npmjs.org/graceful-fs/-/graceful-fs-4.2.11.tgz"
   integrity sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==
 
-hardhat@^3.25.0:
+hardhat@^3.0.0:
   version "3.25.0"
   resolved "https://registry.yarnpkg.com/hardhat/-/hardhat-3.25.0.tgz#5010befeb7ec90d5dc029d2fbee44bf37f8f4e8d"
   integrity sha512-gmT20r+lCBzJR5R6au5Vo5ytOy7b+gb1s/xZBTsh3Hka2ijf4+dB1J8/H66LR3JjbFep2qAXH+MA+MEJBvD+Kg==
