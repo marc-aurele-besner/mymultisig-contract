@@ -82,15 +82,15 @@ export default defineConfig({
       ],
     },
     ethereumFork: {
-      type: 'http',
+      type: 'edr-simulated',
       chainType: 'l1',
-      url: configVariable('RPC_MAINNET'),
+      // Simulated fork: runs in-process against a snapshot of the live chain and
+      // can never broadcast. Test accounts only — no real keys are read.
+      forking: { url: configVariable('RPC_MAINNET') },
       chainId: 1,
-      accounts: [
-        configVariable('PRIVATE_KEY_MAINNET_01'),
-        configVariable('PRIVATE_KEY_MAINNET_02'),
-        configVariable('PRIVATE_KEY_MAINNET_03'),
-      ],
+      accounts: {
+        mnemonic: 'test test test test test test test test test test test junk',
+      },
     },
     sepolia: {
       type: 'http',
@@ -104,15 +104,15 @@ export default defineConfig({
       ],
     },
     sepoliaFork: {
-      type: 'http',
+      type: 'edr-simulated',
       chainType: 'l1',
-      url: configVariable('RPC_SEPOLIA'),
+      // Simulated fork: runs in-process against a snapshot of the live chain and
+      // can never broadcast. Test accounts only — no real keys are read.
+      forking: { url: configVariable('RPC_SEPOLIA') },
       chainId: 11155111,
-      accounts: [
-        configVariable('PRIVATE_KEY_SEPOLIA_01'),
-        configVariable('PRIVATE_KEY_SEPOLIA_02'),
-        configVariable('PRIVATE_KEY_SEPOLIA_03'),
-      ],
+      accounts: {
+        mnemonic: 'test test test test test test test test test test test junk',
+      },
     },
     bnb: {
       type: 'http',
@@ -126,15 +126,15 @@ export default defineConfig({
       ],
     },
     bnbFork: {
-      type: 'http',
+      type: 'edr-simulated',
       chainType: 'l1',
-      url: configVariable('RPC_BNB'),
+      // Simulated fork: runs in-process against a snapshot of the live chain and
+      // can never broadcast. Test accounts only — no real keys are read.
+      forking: { url: configVariable('RPC_BNB') },
       chainId: 56,
-      accounts: [
-        configVariable('PRIVATE_KEY_BNB_01'),
-        configVariable('PRIVATE_KEY_BNB_02'),
-        configVariable('PRIVATE_KEY_BNB_03'),
-      ],
+      accounts: {
+        mnemonic: 'test test test test test test test test test test test junk',
+      },
     },
     bnbTestnet: {
       type: 'http',
@@ -148,15 +148,15 @@ export default defineConfig({
       ],
     },
     bnbTestnetFork: {
-      type: 'http',
+      type: 'edr-simulated',
       chainType: 'l1',
-      url: configVariable('RPC_BNB_TESTNET'),
+      // Simulated fork: runs in-process against a snapshot of the live chain and
+      // can never broadcast. Test accounts only — no real keys are read.
+      forking: { url: configVariable('RPC_BNB_TESTNET') },
       chainId: 97,
-      accounts: [
-        configVariable('PRIVATE_KEY_BNB_TESTNET_01'),
-        configVariable('PRIVATE_KEY_BNB_TESTNET_02'),
-        configVariable('PRIVATE_KEY_BNB_TESTNET_03'),
-      ],
+      accounts: {
+        mnemonic: 'test test test test test test test test test test test junk',
+      },
     },
     polygon: {
       type: 'http',
@@ -170,15 +170,15 @@ export default defineConfig({
       ],
     },
     polygonFork: {
-      type: 'http',
+      type: 'edr-simulated',
       chainType: 'l1',
-      url: configVariable('RPC_POLYGON'),
+      // Simulated fork: runs in-process against a snapshot of the live chain and
+      // can never broadcast. Test accounts only — no real keys are read.
+      forking: { url: configVariable('RPC_POLYGON') },
       chainId: 137,
-      accounts: [
-        configVariable('PRIVATE_KEY_POLYGON_01'),
-        configVariable('PRIVATE_KEY_POLYGON_02'),
-        configVariable('PRIVATE_KEY_POLYGON_03'),
-      ],
+      accounts: {
+        mnemonic: 'test test test test test test test test test test test junk',
+      },
     },
     amoy: {
       type: 'http',
@@ -192,15 +192,15 @@ export default defineConfig({
       ],
     },
     amoyFork: {
-      type: 'http',
+      type: 'edr-simulated',
       chainType: 'l1',
-      url: configVariable('RPC_AMOY'),
+      // Simulated fork: runs in-process against a snapshot of the live chain and
+      // can never broadcast. Test accounts only — no real keys are read.
+      forking: { url: configVariable('RPC_AMOY') },
       chainId: 80002,
-      accounts: [
-        configVariable('PRIVATE_KEY_AMOY_01'),
-        configVariable('PRIVATE_KEY_AMOY_02'),
-        configVariable('PRIVATE_KEY_AMOY_03'),
-      ],
+      accounts: {
+        mnemonic: 'test test test test test test test test test test test junk',
+      },
     },
   },
   verify: {
