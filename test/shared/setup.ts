@@ -30,6 +30,9 @@ export interface SetupContractReturn {
 // `anvil` the original implementation was a no-op.
 const ADDRESS_BOOK_FILES = ['contractsAddressDeployed.json', 'contractsAddressDeployedHistory.json']
 const localNetworks = new Set(['default', 'hardhat', 'localhost', 'anvil', 'anvil9999'])
+// `*Fork` networks are in-process simulations of a live chain: their deployed
+// addresses do not exist on chain and must never reach the committed address book.
+const isLocalNetworkName = (netName: string) => localNetworks.has(netName) || netName.endsWith('Fork')
 
 const readAddressBook = (file: string): any[] => {
   if (!existsSync(file)) return []
@@ -55,7 +58,7 @@ const saveContract = async (
   _tag: any,
   extra: Record<string, any>,
 ) => {
-  if (localNetworks.has(netName)) return
+  if (isLocalNetworkName(netName)) return
   const entry = {
     name: contractName,
     address: contractAddress,
@@ -101,7 +104,10 @@ const setupContract = async (
   const LOCAL_CHAIN_IDS = [31337n, 9999n]
   const networkInfo = await ethers.provider.getNetwork()
   const isLocalNetwork =
-    networkName === 'default' || networkName === 'hardhat' || LOCAL_CHAIN_IDS.includes(networkInfo.chainId)
+    networkName === 'default' ||
+    networkName === 'hardhat' ||
+    networkName.endsWith('Fork') ||
+    LOCAL_CHAIN_IDS.includes(networkInfo.chainId)
   // Cap the explicit deploy `gasLimit` under EIP-7825's 16M per-tx
   // gas cap. EDR enforces this cap even when `transactionGasCap`
   // is set in config, and the explicit `gasLimit` here would
