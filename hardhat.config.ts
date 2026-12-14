@@ -85,6 +85,7 @@ export default defineConfig({
       url: hardwareSignerUrl,
       chainId: 1,
       accounts: 'remote',
+      // Only a hint: scripts/deploy.ts enforces that the Frame account equals this address.
       from: process.env.DEPLOYER_ADDRESS_MAINNET || undefined,
     },
     ethereumFork: {
@@ -128,6 +129,7 @@ export default defineConfig({
       url: hardwareSignerUrl,
       chainId: 56,
       accounts: 'remote',
+      // Only a hint: scripts/deploy.ts enforces that the Frame account equals this address.
       from: process.env.DEPLOYER_ADDRESS_BNB || undefined,
     },
     bnbFork: {
@@ -171,6 +173,7 @@ export default defineConfig({
       url: hardwareSignerUrl,
       chainId: 137,
       accounts: 'remote',
+      // Only a hint: scripts/deploy.ts enforces that the Frame account equals this address.
       from: process.env.DEPLOYER_ADDRESS_POLYGON || undefined,
     },
     polygonFork: {

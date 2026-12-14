@@ -13,7 +13,7 @@ Mainnet networks (`ethereum`, `bnb`, `polygon`) in `hardhat.config.ts` read **no
 
 1. Install Frame, connect and unlock the Ledger (Ethereum app open, blind signing / contract data enabled), and add the deployment account in Frame.
 2. Select that account in Frame and set Frame's chain to the target network.
-3. Set in `.env`: `DEPLOYER_ADDRESS_MAINNET` (or `_BNB` / `_POLYGON`) to the address of the account selected in Frame. Hardhat sends transactions `from` it (leave unset to use the first account Frame exposes), and Frame rejects the request if a different account is selected. Optionally set `HARDWARE_SIGNER_URL` (default `http://127.0.0.1:1248`).
+3. Set in `.env`: `DEPLOYER_ADDRESS_MAINNET` (or `_BNB` / `_POLYGON`) to the address of the account selected in Frame. It is **required**: `scripts/deploy.ts` aborts before sending anything unless the account selected in Frame equals it (case-insensitive). It also aborts if Frame's chain id differs from the network named on the command line. Optionally set `HARDWARE_SIGNER_URL` (default `http://127.0.0.1:1248`).
 4. Dry run first against the fork: `yarn deploy-ethereumFork` (then revert any change to `contractsAddressDeployed*.json`).
 5. Deploy with Node 22: `yarn deploy-ethereum` (or `deploy-bnb`, `deploy-polygon`). Confirm **each** transaction on the device and check the destination/data on its screen.
 6. Verify the contracts with `npx hardhat verify --network <net> <address> <args>` (needs `ETHERSCAN_API_KEY`), and commit the updated address book.
