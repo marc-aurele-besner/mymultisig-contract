@@ -214,6 +214,9 @@ export default defineConfig({
     etherscan: {
       apiKey: configVariable('ETHERSCAN_API_KEY'),
     },
+    sourcify: {
+      enabled: true,
+    },
   },
   paths: {
     sources: './contracts',

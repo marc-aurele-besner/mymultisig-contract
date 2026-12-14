@@ -19,3 +19,26 @@ Mainnet networks (`ethereum`, `bnb`, `polygon`) in `hardhat.config.ts` read **no
 6. Verify the contracts with `npx hardhat verify --network <net> <address> <args>` (needs `ETHERSCAN_API_KEY`), and commit the updated address book.
 
 Note that `RPC_MAINNET` / `RPC_BNB` / `RPC_POLYGON` are used only by the `*Fork` networks; on mainnet the node behind Frame (configured in Frame's chain settings) serves reads and broadcasts.
+
+## CREATE2 deployment (`scripts/deployProduction.ts`)
+
+`scripts/deploy.ts` deploys with plain CREATE and is for local development. Production deploys use `scripts/deployProduction.ts`, which sends the three wallet deployers and the factory through [Arachnid's deterministic deployment proxy](https://github.com/Arachnid/deterministic-deployment-proxy) (`0x4e59b44847b379578588920cA78FbF26c0B4956C`) with fixed salts. The four addresses depend only on the compiled bytecode and `FACTORY_SALT` (`constants/extended.ts`), so they are the same on every chain, and so is every `createDeterministic*` wallet address.
+
+Salts: the factory uses `FACTORY_SALT`; each deployer uses `keccak256(FACTORY_SALT ++ contractName)`. Order: `MyMultiSigDeployer`, `MyMultiSigExtendedDeployer`, `MyMultiSigAdvancedDeployer(extendedDeployer)`, `MyMultiSigFactory(simple, extended, advanced)`.
+
+What the script does, in order:
+
+1. Selects the signer (hardware wallet on mainnets, same checks as `deploy.ts`) and checks the proxy exists with the expected code hash.
+2. Predicts and prints every address, and which already have code.
+3. Deploys only what is missing. Re-running verifies instead of redeploying.
+4. Checks each runtime code hash against the compiled artifact (immutable slots masked), the factory's three deployer immutables, the advanced deployer's `extendedDeployer`, and `version()`.
+5. Smoke test: creates a simple and an extended wallet owned by the deployer (threshold 1) through `createDeterministic*` and executes one 0-value transaction on each. Skip with `--skip-smoke`.
+6. Verifies the source on Etherscan (`ETHERSCAN_API_KEY`) and on Sourcify. Skip with `--skip-verify`. A verification failure is reported and makes the process exit non-zero, after everything else ran.
+
+Use the same compiler settings and the same commit on every chain: any change to the bytecode (including the metadata hash) changes the addresses.
+
+Dry run on a simulated fork, nothing is broadcast (needs the `RPC_*` of the chain, Node 22):
+
+    yarn deploy-production-ethereumFork      # also sepoliaFork, bnbFork, bnbTestnetFork, polygonFork, amoyFork
+
+On a live network, `DRY_RUN=1 npx hardhat run scripts/deployProduction.ts --network <net>` only prints the predictions and what already exists. Live run: `yarn deploy-production-ethereum` (or `sepolia`, `bnb`, `bnbTestnet`, `polygon`, `amoy`).
