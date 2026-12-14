@@ -9,6 +9,13 @@ import * as dotenv from 'dotenv'
 
 dotenv.config()
 
+// Mainnet networks (ethereum, bnb, polygon) take no private key. They sign
+// through a hardware wallet exposed as a local JSON-RPC signer: Frame
+// (https://frame.sh) listens on 127.0.0.1:1248 and forwards eth_sendTransaction
+// to a connected Ledger/Trezor. Override with HARDWARE_SIGNER_URL if needed.
+// See docs/DEPLOYMENT.md.
+const hardwareSignerUrl = process.env.HARDWARE_SIGNER_URL || 'http://127.0.0.1:1248'
+
 export default defineConfig({
   plugins: [hardhatEthers, hardhatChaiMatchers, hardhatMocha, hardhatNetworkHelpers, hardhatTypechain, hardhatVerify],
   solidity: {
@@ -73,13 +80,13 @@ export default defineConfig({
     ethereum: {
       type: 'http',
       chainType: 'l1',
-      url: configVariable('RPC_MAINNET'),
+      // Hardware-wallet signing: no private key is ever read. `url` is the signer
+      // endpoint (Frame by default) and every transaction is signed on the device.
+      url: hardwareSignerUrl,
       chainId: 1,
-      accounts: [
-        configVariable('PRIVATE_KEY_MAINNET_01'),
-        configVariable('PRIVATE_KEY_MAINNET_02'),
-        configVariable('PRIVATE_KEY_MAINNET_03'),
-      ],
+      accounts: 'remote',
+      // Only a hint: scripts/deploy.ts enforces that the Frame account equals this address.
+      from: process.env.DEPLOYER_ADDRESS_MAINNET || undefined,
     },
     ethereumFork: {
       type: 'edr-simulated',
@@ -117,13 +124,13 @@ export default defineConfig({
     bnb: {
       type: 'http',
       chainType: 'l1',
-      url: configVariable('RPC_BNB'),
+      // Hardware-wallet signing: no private key is ever read. `url` is the signer
+      // endpoint (Frame by default) and every transaction is signed on the device.
+      url: hardwareSignerUrl,
       chainId: 56,
-      accounts: [
-        configVariable('PRIVATE_KEY_BNB_01'),
-        configVariable('PRIVATE_KEY_BNB_02'),
-        configVariable('PRIVATE_KEY_BNB_03'),
-      ],
+      accounts: 'remote',
+      // Only a hint: scripts/deploy.ts enforces that the Frame account equals this address.
+      from: process.env.DEPLOYER_ADDRESS_BNB || undefined,
     },
     bnbFork: {
       type: 'edr-simulated',
@@ -161,13 +168,13 @@ export default defineConfig({
     polygon: {
       type: 'http',
       chainType: 'l1',
-      url: configVariable('RPC_POLYGON'),
+      // Hardware-wallet signing: no private key is ever read. `url` is the signer
+      // endpoint (Frame by default) and every transaction is signed on the device.
+      url: hardwareSignerUrl,
       chainId: 137,
-      accounts: [
-        configVariable('PRIVATE_KEY_POLYGON_01'),
-        configVariable('PRIVATE_KEY_POLYGON_02'),
-        configVariable('PRIVATE_KEY_POLYGON_03'),
-      ],
+      accounts: 'remote',
+      // Only a hint: scripts/deploy.ts enforces that the Frame account equals this address.
+      from: process.env.DEPLOYER_ADDRESS_POLYGON || undefined,
     },
     polygonFork: {
       type: 'edr-simulated',
