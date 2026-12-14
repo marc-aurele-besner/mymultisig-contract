@@ -304,6 +304,10 @@ In a second terminal, while the node is active, run the following command to dep
 yarn deploy-localhost
 ```
 
+## 🔐 Deploy to mainnet
+
+Mainnet networks (`ethereum`, `bnb`, `polygon`) take no private key: they sign with a hardware wallet through Frame, using a fresh deployer account per environment. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
 ## 🙏 Acknowledgements
 
 This project relies on the amazing work done by the Hardhat and Foundry teams. Thank you for your contributions to the Ethereum community!
