@@ -3,15 +3,23 @@
 // therefore every `createDeterministic*` wallet address are identical on every chain.
 //
 //   DRY_RUN=1 npx hardhat run scripts/deployProduction.ts --network <net>   (dry run)
-//   npx hardhat run scripts/deployProduction.ts --network <net>             (live; flags --skip-smoke, --skip-verify)
+//   npx hardhat run scripts/deployProduction.ts --network <net>             (live)
+//
+// `hardhat run` forwards no extra CLI arguments to the script, so options are environment variables:
+//   DRY_RUN=1      dry run (see below)
+//   SKIP_SMOKE=1   skip the smoke test
+//   SKIP_VERIFY=1  skip Etherscan / Sourcify verification
 //
 // - Every address is predicted and printed before anything is sent.
 // - Idempotent: a contract that already has code at its predicted address is verified, not redeployed.
 // - After deploying, runtime code hashes and the factory immutables are checked, then a smoke test
 //   creates a simple and an extended wallet and executes one 0-value transaction on each.
 // - Source is verified on the block explorer (Etherscan) and on Sourcify.
-// - `DRY_RUN=1` (or the `--dry-run` flag, when the runner forwards it) on an `*Fork` network runs the whole flow against a simulated fork, nothing is
+// - `DRY_RUN=1` on an `*Fork` network runs the whole flow against a simulated fork, nothing is
 //   broadcast. On a live network it only prints predictions and what already exists.
+//
+// - On a live network the factory and the three deployers are recorded in contractsAddressDeployed.json
+//   and contractsAddressDeployedHistory.json (nothing is written on simulated, local, *Fork or dry runs).
 //
 // `scripts/deploy.ts` stays the local-development deploy. See docs/DEPLOYMENT.md.
 import hre from 'hardhat'
@@ -26,12 +34,12 @@ import {
   predictCreate2Address,
   proxyCalldata,
 } from './lib/create2'
+import { isLocalNetworkName, saveContractOnce } from './lib/addressBook'
 import { resolveHardwareSigner } from './lib/hardwareSigner'
 
-const args = new Set([...process.argv.slice(2), ...(process.env.DEPLOY_FLAGS ?? '').split(/\s+/)])
-const DRY_RUN = args.has('--dry-run') || process.env.DRY_RUN === '1'
-const SKIP_SMOKE = args.has('--skip-smoke')
-const SKIP_VERIFY = args.has('--skip-verify')
+const DRY_RUN = process.env.DRY_RUN === '1'
+const SKIP_SMOKE = process.env.SKIP_SMOKE === '1'
+const SKIP_VERIFY = process.env.SKIP_VERIFY === '1'
 
 const connection = await hre.network.getOrCreate()
 const { ethers } = connection
@@ -49,6 +57,7 @@ interface Step {
   deployedBytecode: string
   immutableRanges: { start: number; length: number }[]
   state: 'missing' | 'exists' | 'deployed'
+  deployedBy?: { from: string; blockHash: string; blockNumber: number }
 }
 
 const failures: string[] = []
@@ -97,7 +106,7 @@ async function main() {
     `Mode: ${DRY_RUN ? (SIMULATED ? 'dry run (simulated, nothing broadcast)' : 'dry run (read only)') : 'LIVE'}`,
   )
   if (SIMULATED && !DRY_RUN)
-    throw new Error('Simulated networks only run with --dry-run: refusing so no live run is assumed')
+    throw new Error('Simulated networks only run with DRY_RUN=1: refusing so no live run is assumed')
   if (!SIMULATED && DRY_RUN)
     console.log('Read-only dry run: pass an *Fork network to also run the deployment and smoke test')
 
@@ -145,6 +154,7 @@ async function main() {
     if ((await provider.getCode(step.address)) === '0x')
       throw new Error(`${step.name}: no code at ${step.address} after the deploy`)
     step.state = 'deployed'
+    step.deployedBy = { from: signer.address, blockHash: receipt?.blockHash ?? '', blockNumber: receipt?.blockNumber ?? 0 }
   }
 
   // Check what is on chain against the artifacts and the expected wiring.
@@ -174,7 +184,7 @@ async function main() {
 
   if (failures.length > 0) throw new Error(`Deployment checks failed:\n  ${failures.join('\n  ')}`)
 
-  if (SKIP_SMOKE) console.log('\nSmoke test skipped (--skip-smoke)')
+  if (SKIP_SMOKE) console.log('\nSmoke test skipped (SKIP_SMOKE=1)')
   else await smokeTest(factoryContract, signer, chainId)
 
   if (SKIP_VERIFY || SIMULATED || LOCAL_CHAIN_IDS.has(chainId)) {
@@ -183,9 +193,38 @@ async function main() {
     await verifyAll(steps)
   }
 
+  await recordAddressBook(steps, factory, connection.networkName, chainId)
+
   console.log('\nSummary:')
   for (const step of steps) console.log(`  ${step.name.padEnd(28)} ${step.address}  (${step.state})`)
   if (failures.length > 0) process.exitCode = 1
+}
+
+// Live networks only: the same address book (and entry format) deploy.ts writes through the shared
+// helper. Re-runs where the address is already recorded change nothing.
+async function recordAddressBook(steps: Step[], factory: Step, netName: string, chainId: number) {
+  if (DRY_RUN || SIMULATED || LOCAL_CHAIN_IDS.has(chainId) || isLocalNetworkName(netName)) {
+    console.log('\nAddress book not updated (dry run, simulated, local or fork network)')
+    return
+  }
+  for (const step of steps) {
+    const extra =
+      step === factory
+        ? { factoryName: step.name, create2: true, salt: step.salt }
+        : { create2: true, salt: step.salt }
+    await saveContractOnce(
+      step.name,
+      step.address,
+      netName,
+      step.deployedBy?.from ?? '',
+      chainId,
+      step.deployedBy?.blockHash ?? '',
+      step.deployedBy?.blockNumber ?? 0,
+      undefined,
+      extra,
+    )
+  }
+  console.log('\nAddress book updated (contractsAddressDeployed.json, contractsAddressDeployedHistory.json)')
 }
 
 const SIGNATURE_TYPE_BASE = [
