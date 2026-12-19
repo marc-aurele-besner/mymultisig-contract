@@ -74,3 +74,60 @@ export const saveContractOnce = async (
   if (current.toLowerCase() === contractAddress.toLowerCase()) return
   await saveContract(contractName, contractAddress, netName, ...rest)
 }
+
+export interface DeploymentRecord {
+  name: string
+  address: string
+  network: string
+  chainId: number
+  deployer: string
+  blockHash: string
+  blockNumber: number
+  // Release tag the build was deployed from.
+  tag: string
+  // Free-form details; production deploys put the build metadata under `extra.build`.
+  extra: Record<string, any>
+}
+
+export type RecordOutcome = 'skipped' | 'added' | 'unchanged'
+
+const sameAddress = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+
+// Records one deployment right after it happened. Never writes an empty deployer, an empty block
+// hash or block 0: it throws instead. Local and *Fork networks are skipped.
+//
+// - no entry for this name and network, or one with another address: written (entry plus history line).
+// - same address already recorded: the entry stays as it is and no history line is added.
+export const recordDeployment = (record: DeploymentRecord, files: string[] = ADDRESS_BOOK_FILES): RecordOutcome => {
+  if (isLocalNetworkName(record.network)) return 'skipped'
+  if (!record.deployer || !record.blockHash || !record.blockNumber)
+    throw new Error(
+      `${record.name}: refusing to record ${record.address} without deployer, block hash and block number`,
+    )
+  const [bookFile, historyFile] = files
+  const full = {
+    name: record.name,
+    address: record.address,
+    network: record.network,
+    deployer: record.deployer,
+    deploymentDate: new Date(),
+    chainId: record.chainId,
+    blockHash: record.blockHash,
+    blockNumber: record.blockNumber,
+    tag: record.tag,
+    extra: record.extra,
+  }
+
+  const book = readAddressBook(bookFile)
+  const current = book.find((e) => e.name === record.name && e.network === record.network)
+  if (current && sameAddress(current.address, record.address)) return 'unchanged'
+  writeAddressBook(bookFile, [full, ...book.filter((e) => e !== current)])
+  writeAddressBook(historyFile, [...readAddressBook(historyFile), full])
+  return 'added'
+}
+
+// Whether a current entry for this contract on this network records `address`.
+export const isRecorded = (name: string, network: string, address: string, file = ADDRESS_BOOK_FILES[0]): boolean => {
+  const current = readAddressBook(file).find((e) => e.name === name && e.network === network)
+  return !!current && sameAddress(current.address, address)
+}
