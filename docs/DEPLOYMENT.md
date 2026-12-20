@@ -28,7 +28,7 @@ Salts: the factory uses `FACTORY_SALT`; each deployer uses `keccak256(FACTORY_SA
 
 ### Release gate
 
-A live run (a real network, no `DRY_RUN=1`) aborts before anything is signed or sent unless **the git working tree is clean** (no modified, staged or untracked files) **and HEAD carries a release tag `vX.Y.Z`** (if several, the highest). The error lists what is wrong. Dry runs (`DRY_RUN=1`), the simulated hardhat network, local chains (31337, 9999) and every `*Fork` network skip the gate and only print a warning, so `yarn deploy-production-*Fork` keeps working on an untagged tree. The tag is never created by the script: tag the release first, then deploy from it.
+A live run (a real network, no `DRY_RUN=1`) aborts before anything is signed or sent unless **the git working tree is clean** (no modified, staged or untracked files) **and HEAD carries a release tag `vX.Y.Z`** (if several, the highest). The error lists what is wrong. Dry runs (`DRY_RUN=1`), the simulated hardhat network, local chains (31337, 9999) and every `*Fork` network skip the gate and only print a warning, so `yarn deploy-production-*Fork` keeps working on an untagged tree. The two address book files (`contractsAddressDeployed.json`, `contractsAddressDeployedHistory.json`) are the one exception: the run itself writes them after each deploy, so they may differ between runs (re-running after an interruption, or deploying to a second chain from the same tag). Any other change still blocks the run. The tag is never created by the script: tag the release first, then deploy from it.
 
 What the script does, in order:
 

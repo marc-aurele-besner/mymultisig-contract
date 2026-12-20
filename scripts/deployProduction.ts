@@ -38,7 +38,7 @@ import {
   predictCreate2Address,
   proxyCalldata,
 } from './lib/create2'
-import { isLocalNetworkName, isRecorded, recordDeployment } from './lib/addressBook'
+import { ADDRESS_BOOK_FILES, isLocalNetworkName, isRecorded, recordDeployment } from './lib/addressBook'
 import { buildMetadata, readSolcBuild } from './lib/buildMetadata'
 import { enforceReleaseGate } from './lib/releaseGate'
 import { resolveHardwareSigner } from './lib/hardwareSigner'
@@ -113,6 +113,8 @@ async function main() {
     networkName: connection.networkName,
     localChainIds: LOCAL_CHAIN_IDS,
     isLocalNetworkName,
+    // The live run writes these itself after each deploy; a re-run must not count them as dirty.
+    allowedChanges: ADDRESS_BOOK_FILES,
   })
   if (gate.skipped) {
     console.log(

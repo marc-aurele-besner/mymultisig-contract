@@ -20,6 +20,9 @@ export interface GateContext {
   networkName: string
   localChainIds: ReadonlySet<number>
   isLocalNetworkName: (name: string) => boolean
+  // Repo-relative paths whose changes do not make the tree dirty (the address book files a deploy
+  // itself writes). Any other change, tracked or untracked, still fails a live run.
+  allowedChanges?: readonly string[]
 }
 
 export interface GateDecision {
@@ -66,12 +69,19 @@ export function decideReleaseGate(exempt: boolean, git: GitState): GateDecision 
   return { skipped: exempt, ok: exempt || messages.length === 0, commit: git.commit, tag, messages }
 }
 
-const git = (args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trim()
+// Drops the `git status --porcelain` lines that only touch an allowed path. Renames and quoted
+// paths never match, so they stay dirty.
+export function filterAllowedChanges(dirtyFiles: string[], allowed: readonly string[] = []): string[] {
+  return dirtyFiles.filter((line) => !allowed.includes(line.slice(3)))
+}
+
+// Not trimmed: the first `git status --porcelain` line starts with a significant space (` M path`).
+const git = (args: string[]) => execFileSync('git', args, { encoding: 'utf8' })
 const lines = (text: string) => text.split('\n').filter((l) => l.length > 0)
 
 export function readGitState(): GitState {
   return {
-    commit: git(['rev-parse', 'HEAD']),
+    commit: git(['rev-parse', 'HEAD']).trim(),
     dirtyFiles: lines(git(['status', '--porcelain', '--untracked-files=normal'])),
     tagsAtHead: lines(git(['tag', '--points-at', 'HEAD'])),
   }
@@ -95,7 +105,10 @@ export function enforceReleaseGate(ctx: GateContext, readState: () => GitState =
       }
     throw new Error(`Release gate: cannot read the git state (${error?.message ?? error})`)
   }
-  const decision = decideReleaseGate(exempt, state)
+  const decision = decideReleaseGate(exempt, {
+    ...state,
+    dirtyFiles: filterAllowedChanges(state.dirtyFiles, ctx.allowedChanges),
+  })
   if (!decision.ok) throw new Error(`Release gate: refusing a live deploy, ${decision.messages.join('\n  and ')}`)
   return decision
 }

@@ -6,8 +6,13 @@ import {
   GitState,
   isGateExempt,
   pickReleaseTag,
+  readGitState,
 } from '../scripts/lib/releaseGate'
-import { isLocalNetworkName } from '../scripts/lib/addressBook'
+import { execFileSync } from 'child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { ADDRESS_BOOK_FILES, isLocalNetworkName, recordDeployment } from '../scripts/lib/addressBook'
 
 const COMMIT = '0123456789abcdef0123456789abcdef01234567'
 const clean = (tagsAtHead: string[]): GitState => ({ commit: COMMIT, dirtyFiles: [], tagsAtHead })
@@ -120,6 +125,75 @@ describe('Release gate (offline)', () => {
         throw new Error('no git')
       })
       expect(d.ok).to.equal(true)
+    })
+  })
+
+  describe('address book files', () => {
+    const ctx: GateContext = { ...live, allowedChanges: ADDRESS_BOOK_FILES }
+    const tagged = (dirtyFiles: string[]): GitState => ({ commit: COMMIT, dirtyFiles, tagsAtHead: ['v1.2.3'] })
+
+    it('passes a tagged tree whose only changes are the two address book files', () => {
+      const d = enforceReleaseGate(ctx, () =>
+        tagged([` M ${ADDRESS_BOOK_FILES[0]}`, `M  ${ADDRESS_BOOK_FILES[1]}`, `?? ${ADDRESS_BOOK_FILES[0]}`]),
+      )
+      expect(d).to.include({ ok: true, skipped: false, tag: 'v1.2.3' })
+    })
+    it('still refuses any other modified or untracked file', () => {
+      for (const other of [' M contracts/MyMultiSig.sol', '?? notes.txt', ' M sub/contractsAddressDeployed.json'])
+        expect(() => enforceReleaseGate(ctx, () => tagged([` M ${ADDRESS_BOOK_FILES[0]}`, other])), other).to.throw(
+          /not clean/,
+        )
+    })
+    it('refuses a renamed address book file', () => {
+      expect(() => enforceReleaseGate(ctx, () => tagged([`R  old.json -> ${ADDRESS_BOOK_FILES[0]}`]))).to.throw(
+        /not clean/,
+      )
+    })
+    it('without the allow-list the address book files count as dirty', () => {
+      expect(() => enforceReleaseGate(live, () => tagged([` M ${ADDRESS_BOOK_FILES[0]}`]))).to.throw(/not clean/)
+    })
+
+    describe('in a real git repo', () => {
+      let dir: string
+      let previous: string
+      const git = (...args: string[]) =>
+        execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: dir })
+      // Real git status; the tag is injected so no tag is ever created.
+      const gate = () => enforceReleaseGate(ctx, () => ({ ...readGitState(), tagsAtHead: ['v1.2.3'] }))
+
+      beforeEach(() => {
+        previous = process.cwd()
+        dir = mkdtempSync(join(tmpdir(), 'release-gate-'))
+        git('init', '-q')
+        for (const f of ADDRESS_BOOK_FILES) writeFileSync(join(dir, f), '[]\n')
+        git('add', '.')
+        git('commit', '-q', '-m', 'init')
+        process.chdir(dir)
+      })
+      afterEach(() => {
+        process.chdir(previous)
+        rmSync(dir, { recursive: true, force: true })
+      })
+
+      it('passes again after a deploy wrote the address book, and still refuses other changes', () => {
+        expect(gate().ok).to.equal(true)
+        const outcome = recordDeployment({
+          name: 'MyMultiSigFactory',
+          address: '0x5FbDB2315678afecb367f032d93F642f64180aa3',
+          network: 'sepolia',
+          chainId: 11155111,
+          deployer: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
+          blockHash: '0x' + 'ab'.repeat(32),
+          blockNumber: 1,
+          tag: 'v1.2.3',
+          extra: {},
+        })
+        expect(outcome).to.equal('added')
+        expect(readGitState().dirtyFiles).to.have.length(2)
+        expect(gate().ok).to.equal(true)
+        writeFileSync(join(dir, 'stray.txt'), 'x')
+        expect(() => gate()).to.throw(/not clean/)
+      })
     })
   })
 })
