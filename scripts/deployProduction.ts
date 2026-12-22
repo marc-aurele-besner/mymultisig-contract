@@ -18,8 +18,12 @@
 // - `DRY_RUN=1` on an `*Fork` network runs the whole flow against a simulated fork, nothing is
 //   broadcast. On a live network it only prints predictions and what already exists.
 //
-// - On a live network the factory and the three deployers are recorded in contractsAddressDeployed.json
-//   and contractsAddressDeployedHistory.json (nothing is written on simulated, local, *Fork or dry runs).
+// - A live run refuses to start unless the git working tree is clean and HEAD carries a release tag
+//   vX.Y.Z. Dry runs, the simulated network, local chains and *Fork networks skip that gate.
+// - On a live network the factory and the three deployers are each recorded in contractsAddressDeployed.json
+//   and contractsAddressDeployedHistory.json right after their own deploy, with build metadata (commit,
+//   tag, solc settings, runtime code hash, deployer, block). Nothing is written on simulated, local,
+//   *Fork or dry runs, and a contract with no known deployer or block is never written.
 //
 // `scripts/deploy.ts` stays the local-development deploy. See docs/DEPLOYMENT.md.
 import hre from 'hardhat'
@@ -34,7 +38,9 @@ import {
   predictCreate2Address,
   proxyCalldata,
 } from './lib/create2'
-import { isLocalNetworkName, saveContractOnce } from './lib/addressBook'
+import { ADDRESS_BOOK_FILES, isLocalNetworkName, isRecorded, recordDeployment } from './lib/addressBook'
+import { buildMetadata, readSolcBuild } from './lib/buildMetadata'
+import { enforceReleaseGate } from './lib/releaseGate'
 import { resolveHardwareSigner } from './lib/hardwareSigner'
 
 const DRY_RUN = process.env.DRY_RUN === '1'
@@ -97,6 +103,27 @@ async function main() {
   const provider = ethers.provider
   const network = await provider.getNetwork()
   const chainId = Number(network.chainId)
+  const live = !DRY_RUN && !SIMULATED && !LOCAL_CHAIN_IDS.has(chainId) && !isLocalNetworkName(connection.networkName)
+
+  // Release gate, before anything is signed or sent.
+  const gate = enforceReleaseGate({
+    dryRun: DRY_RUN,
+    simulated: SIMULATED,
+    chainId,
+    networkName: connection.networkName,
+    localChainIds: LOCAL_CHAIN_IDS,
+    isLocalNetworkName,
+    // The live run writes these itself after each deploy; a re-run must not count them as dirty.
+    allowedChanges: ADDRESS_BOOK_FILES,
+  })
+  if (gate.skipped) {
+    console.log(
+      `Release gate skipped (dry run, simulated, local or fork network)${gate.messages.map((m) => `\n  warning: ${m}`).join('')}`,
+    )
+  } else console.log(`Release gate ok: ${gate.tag} at ${gate.commit}`)
+  // Settings of the build profile the artifacts were compiled with (hardhat's own `production` profile differs from `default`).
+  const solc = readSolcBuild((hre as any).config.solidity, (hre as any).globalOptions?.buildProfile ?? 'default')
+
   const [signer] = await ethers.getSigners()
   if (!signer) throw new Error('No signer available on this network')
   await resolveHardwareSigner(connection, ethers)
@@ -154,8 +181,22 @@ async function main() {
     if ((await provider.getCode(step.address)) === '0x')
       throw new Error(`${step.name}: no code at ${step.address} after the deploy`)
     step.state = 'deployed'
-    step.deployedBy = { from: signer.address, blockHash: receipt?.blockHash ?? '', blockNumber: receipt?.blockNumber ?? 0 }
+    step.deployedBy = {
+      from: signer.address,
+      blockHash: receipt?.blockHash ?? '',
+      blockNumber: receipt?.blockNumber ?? 0,
+    }
+    if (live) await recordStep(step, factory, connection.networkName, chainId, gate, solc)
   }
+
+  // A contract found already deployed keeps the entry that is recorded for it. Without one, its
+  // deployer and block are unknown, so nothing is written for it.
+  if (live)
+    for (const step of steps)
+      if (step.state === 'exists' && !isRecorded(step.name, connection.networkName, step.address))
+        console.warn(
+          `  warning: ${step.name} at ${step.address} is already deployed but has no address book entry: not recorded (deployer and block unknown); add it by hand from its creation transaction`,
+        )
 
   // Check what is on chain against the artifacts and the expected wiring.
   console.log('\nChecking deployments:')
@@ -193,38 +234,42 @@ async function main() {
     await verifyAll(steps)
   }
 
-  await recordAddressBook(steps, factory, connection.networkName, chainId)
+  console.log(
+    live
+      ? '\nAddress book: each contract was recorded right after its deploy (contractsAddressDeployed.json, contractsAddressDeployedHistory.json)'
+      : '\nAddress book not updated (dry run, simulated, local or fork network)',
+  )
 
   console.log('\nSummary:')
   for (const step of steps) console.log(`  ${step.name.padEnd(28)} ${step.address}  (${step.state})`)
   if (failures.length > 0) process.exitCode = 1
 }
 
-// Live networks only: the same address book (and entry format) deploy.ts writes through the shared
-// helper. Re-runs where the address is already recorded change nothing.
-async function recordAddressBook(steps: Step[], factory: Step, netName: string, chainId: number) {
-  if (DRY_RUN || SIMULATED || LOCAL_CHAIN_IDS.has(chainId) || isLocalNetworkName(netName)) {
-    console.log('\nAddress book not updated (dry run, simulated, local or fork network)')
-    return
-  }
-  for (const step of steps) {
-    const extra =
-      step === factory
-        ? { factoryName: step.name, create2: true, salt: step.salt }
-        : { create2: true, salt: step.salt }
-    await saveContractOnce(
-      step.name,
-      step.address,
-      netName,
-      step.deployedBy?.from ?? '',
-      chainId,
-      step.deployedBy?.blockHash ?? '',
-      step.deployedBy?.blockNumber ?? 0,
-      undefined,
-      extra,
-    )
-  }
-  console.log('\nAddress book updated (contractsAddressDeployed.json, contractsAddressDeployedHistory.json)')
+// Live networks only, called right after a step's own deploy so an interrupted run keeps what it
+// deployed. Writes the entry with the build metadata read from git, the hardhat config and the chain.
+async function recordStep(
+  step: Step,
+  factory: Step,
+  netName: string,
+  chainId: number,
+  gate: { commit: string; tag: string },
+  solc: ReturnType<typeof readSolcBuild>,
+) {
+  const by = step.deployedBy
+  if (!by) throw new Error(`${step.name}: no deploy transaction to record`)
+  const build = buildMetadata(gate.commit, gate.tag, solc, await ethers.provider.getCode(step.address))
+  const outcome = recordDeployment({
+    name: step.name,
+    address: step.address,
+    network: netName,
+    chainId,
+    deployer: by.from,
+    blockHash: by.blockHash,
+    blockNumber: by.blockNumber,
+    tag: gate.tag,
+    extra: { ...(step === factory ? { factoryName: step.name } : {}), create2: true, salt: step.salt, build },
+  })
+  console.log(`  address book: ${step.name} ${outcome}`)
 }
 
 const SIGNATURE_TYPE_BASE = [
