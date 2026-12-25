@@ -276,7 +276,9 @@ contract AllowanceHandler {
       }
       windowSpent[signer] += spent;
       if (windowSpent[signer] > maxWindowSpent[signer]) maxWindowSpent[signer] = windowSpent[signer];
-      if (windowSpent[signer] > limit) ++overDailyLimit;
+      // Only a call that moves ETH can overspend. A limit lowered below the
+      // window's total leaves that total above it while nothing more may move.
+      if (spent > 0 && windowSpent[signer] > limit) ++overDailyLimit;
     }
   }
 
