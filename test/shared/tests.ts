@@ -76,7 +76,7 @@ export async function MyMultiSigStandardTests(deploymentType = DeploymentType.Si
 
     it('Contract return correct contract version', async function () {
       // Every wallet (base, extended, factory) returns the
-      // same canonical `'0.5.2'` so the EIP-712 domain separator is
+      // same canonical version so the EIP-712 domain separator is
       // shared across the whole wallet family. The typehash still
       // differs (base 6-field vs extended 7-field with `operation`).
       expect(await contract.version()).to.be.equal(Helper.CONTRACT_VERSION)
@@ -1737,7 +1737,7 @@ export async function MyMultiSigExtendedTests(deploymentType = DeploymentType.Si
 
     it('Contract return correct contract version', async function () {
       // Every wallet (base, extended, factory) returns the
-      // same canonical `'0.5.2'` so the EIP-712 domain separator is
+      // same canonical version so the EIP-712 domain separator is
       // shared across the whole wallet family. The typehash still
       // differs (base 6-field vs extended 7-field with `operation`).
       expect(await contract.version()).to.be.equal(Helper.CONTRACT_VERSION)
@@ -3276,8 +3276,8 @@ export async function MyMultiSigAdvancedTests(deploymentType = DeploymentType.Si
       })
     })
 
-    it('reports 0.5.2 as the wallet version', async function () {
-      expect(await contract.version()).to.be.equal('0.5.2')
+    it('reports 0.5.3 as the wallet version', async function () {
+      expect(await contract.version()).to.be.equal('0.5.3')
       // Bitmask: zero-state reports no advanced features active.
       expect(await contract.advancedFeaturesEnabled()).to.be.equal(0)
     })
