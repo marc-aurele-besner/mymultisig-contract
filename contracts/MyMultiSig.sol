@@ -229,7 +229,7 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   ///         factory proxy). Part of the EIP-712 domain separator, which is
   ///         fixed at deploy time.
   function version() public pure virtual returns (string memory) {
-    return '0.5.2';
+    return '0.5.3';
   }
 
   /// @notice Retrieves the current threshold value
