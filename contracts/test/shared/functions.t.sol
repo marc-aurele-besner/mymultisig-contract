@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.0;
 
+import { VoteEncoding } from './VoteEncoding.t.sol';
 import { Vm } from 'forge-std/Vm.sol';
 import { Constants } from './constants.t.sol';
 import { Errors } from './errors.t.sol';
@@ -14,6 +15,9 @@ import { MyMultiSigExtendedDeployer } from '../../MyMultiSigExtendedDeployer.sol
 import { MyMultiSigAdvancedDeployer } from '../../MyMultiSigAdvancedDeployer.sol';
 
 contract Functions is Constants, Signatures {
+  /// @dev The owners linked list's head/tail marker.
+  address internal constant SENTINEL_OWNER = address(0x1);
+
   // Canonical v0.7 EntryPoint address used by the Foundry test sandbox.
   // Production deployments ship this in `constants/extended.ts`; tests use
   // a fixed sentinel because the address is the same on every chain.
@@ -137,7 +141,7 @@ contract Functions is Constants, Signatures {
   // MyMultiSigFactory
   /// @notice Resolve the EIP-712 `version` field for the deployed wallet.
   ///         Every wallet class returns the same canonical
-  ///         `'0.5.2'`; the helper stays generic by reading
+  ///         `'0.5.3'`; the helper stays generic by reading
   ///         `wallet.version()` so it never goes stale on a future bump.
   function _versionFor(MyMultiSig multiSig_) public view returns (string memory) {
     return multiSig_.version();
@@ -208,7 +212,7 @@ contract Functions is Constants, Signatures {
         sig: signature_signHashed(ownersPk_[i], domainSeparator, innerHash)
       });
     }
-    signatures = abi.encode(votes);
+    signatures = VoteEncoding.sortVotes(abi.encode(votes));
   }
 
   /// @dev Overload with `validUntil_ = 0` for callers that don't care about
@@ -256,16 +260,20 @@ contract Functions is Constants, Signatures {
     return abi.encodeWithSignature('addOwner(address)', owner);
   }
 
-  function build_removeOwner(address owner) internal pure returns (bytes memory) {
-    return abi.encodeWithSignature('removeOwner(address)', owner);
+  function build_removeOwner(address prevOwner, address owner) internal pure returns (bytes memory) {
+    return abi.encodeWithSignature('removeOwner(address,address)', prevOwner, owner);
   }
 
   function build_changeThreshold(uint16 newThreshold) internal pure returns (bytes memory) {
     return abi.encodeWithSignature('changeThreshold(uint16)', newThreshold);
   }
 
-  function build_replaceOwner(address oldOwner, address newOwner) internal pure returns (bytes memory) {
-    return abi.encodeWithSignature('replaceOwner(address,address)', oldOwner, newOwner);
+  function build_replaceOwner(
+    address prevOwner,
+    address oldOwner,
+    address newOwner
+  ) internal pure returns (bytes memory) {
+    return abi.encodeWithSignature('replaceOwner(address,address,address)', prevOwner, oldOwner, newOwner);
   }
 
   function help_execTransaction(
@@ -416,6 +424,17 @@ contract Functions is Constants, Signatures {
     help_addOwner(prank_, multiSig_, ownersPk_, owner_, Errors.RevertStatus.Success);
   }
 
+  /// @dev The entry pointing at `owner_` in the owners linked list: the
+  ///      owner listed just before it, or the sentinel when it is first
+  ///      (or not listed at all).
+  function help_prevOwner(MyMultiSig multiSig_, address owner_) internal view returns (address) {
+    address[] memory list = multiSig_.getOwners();
+    for (uint256 i = 1; i < list.length; i++) {
+      if (list[i] == owner_) return list[i - 1];
+    }
+    return SENTINEL_OWNER;
+  }
+
   function help_removeOwner(
     address prank_,
     MyMultiSig multiSig_,
@@ -423,11 +442,22 @@ contract Functions is Constants, Signatures {
     address owner_,
     Errors.RevertStatus revertType_
   ) internal {
+    help_removeOwner(prank_, multiSig_, ownersPk_, help_prevOwner(multiSig_, owner_), owner_, revertType_);
+  }
+
+  function help_removeOwner(
+    address prank_,
+    MyMultiSig multiSig_,
+    uint256[] memory ownersPk_,
+    address prevOwner_,
+    address owner_,
+    Errors.RevertStatus revertType_
+  ) internal {
     if (revertType_ == Errors.RevertStatus.Success) assertTrue(multiSig_.isOwner(owner_));
     vm.prank(prank_);
     address to = address(multiSig_);
     uint256 value = 0;
-    bytes memory data = build_removeOwner(owner_);
+    bytes memory data = build_removeOwner(prevOwner_, owner_);
     uint256 gas = DEFAULT_GAS;
     help_execTransaction(
       multiSig_,
@@ -486,6 +516,26 @@ contract Functions is Constants, Signatures {
     address newOwner_,
     Errors.RevertStatus revertType_
   ) internal {
+    help_replaceOwner(
+      prank_,
+      multiSig_,
+      ownersPk_,
+      help_prevOwner(multiSig_, oldOwner_),
+      oldOwner_,
+      newOwner_,
+      revertType_
+    );
+  }
+
+  function help_replaceOwner(
+    address prank_,
+    MyMultiSig multiSig_,
+    uint256[] memory ownersPk_,
+    address prevOwner_,
+    address oldOwner_,
+    address newOwner_,
+    Errors.RevertStatus revertType_
+  ) internal {
     if (revertType_ == Errors.RevertStatus.Success) {
       assertTrue(multiSig_.isOwner(oldOwner_));
       assertTrue(!multiSig_.isOwner(newOwner_));
@@ -493,7 +543,7 @@ contract Functions is Constants, Signatures {
     vm.prank(prank_);
     address to = address(multiSig_);
     uint256 value = 0;
-    bytes memory data = build_replaceOwner(oldOwner_, newOwner_);
+    bytes memory data = build_replaceOwner(prevOwner_, oldOwner_, newOwner_);
     uint256 gas = DEFAULT_GAS;
     bytes memory signatures = build_signatures(multiSig_, ownersPk_, to, value, data, gas);
     help_execTransaction(multiSig_, prank_, to, value, data, gas, signatures);

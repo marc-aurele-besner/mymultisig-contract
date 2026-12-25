@@ -30,7 +30,7 @@ REMAPS = (
     '@openzeppelin/contracts-upgradeable/=node_modules/@openzeppelin/contracts-upgradeable/'
 )
 # Keep in sync with hardhat.config.ts and foundry.toml.
-SOLC_ARGS = '--via-ir --optimize --optimize-runs 200 --evm-version cancun'
+SOLC_ARGS = '--via-ir --optimize --optimize-runs 100 --evm-version cancun'
 FILTER = 'node_modules|lib/|contracts/test|contracts/mocks'
 
 

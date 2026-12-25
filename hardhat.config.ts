@@ -9,6 +9,13 @@ import * as dotenv from 'dotenv'
 
 dotenv.config()
 
+// Mainnet networks (ethereum, bnb, polygon) take no private key. They sign
+// through a hardware wallet exposed as a local JSON-RPC signer: Frame
+// (https://frame.sh) listens on 127.0.0.1:1248 and forwards eth_sendTransaction
+// to a connected Ledger/Trezor. Override with HARDWARE_SIGNER_URL if needed.
+// See docs/DEPLOYMENT.md.
+const hardwareSignerUrl = process.env.HARDWARE_SIGNER_URL || 'http://127.0.0.1:1248'
+
 export default defineConfig({
   plugins: [hardhatEthers, hardhatChaiMatchers, hardhatMocha, hardhatNetworkHelpers, hardhatTypechain, hardhatVerify],
   solidity: {
@@ -18,7 +25,7 @@ export default defineConfig({
         settings: {
           optimizer: {
             enabled: true,
-            runs: 200,
+            runs: 100,
           },
           // Compile through Yul IR — keeps MyMultiSigExtended under the
           // EIP-170 size limit. Must stay in sync with `via_ir` in foundry.toml.
@@ -73,24 +80,24 @@ export default defineConfig({
     ethereum: {
       type: 'http',
       chainType: 'l1',
-      url: configVariable('RPC_MAINNET'),
+      // Hardware-wallet signing: no private key is ever read. `url` is the signer
+      // endpoint (Frame by default) and every transaction is signed on the device.
+      url: hardwareSignerUrl,
       chainId: 1,
-      accounts: [
-        configVariable('PRIVATE_KEY_MAINNET_01'),
-        configVariable('PRIVATE_KEY_MAINNET_02'),
-        configVariable('PRIVATE_KEY_MAINNET_03'),
-      ],
+      accounts: 'remote',
+      // Only a hint: scripts/deploy.ts enforces that the Frame account equals this address.
+      from: process.env.DEPLOYER_ADDRESS_MAINNET || undefined,
     },
     ethereumFork: {
-      type: 'http',
+      type: 'edr-simulated',
       chainType: 'l1',
-      url: configVariable('RPC_MAINNET'),
+      // Simulated fork: runs in-process against a snapshot of the live chain and
+      // can never broadcast. Test accounts only — no real keys are read.
+      forking: { url: configVariable('RPC_MAINNET') },
       chainId: 1,
-      accounts: [
-        configVariable('PRIVATE_KEY_MAINNET_01'),
-        configVariable('PRIVATE_KEY_MAINNET_02'),
-        configVariable('PRIVATE_KEY_MAINNET_03'),
-      ],
+      accounts: {
+        mnemonic: 'test test test test test test test test test test test junk',
+      },
     },
     sepolia: {
       type: 'http',
@@ -104,37 +111,37 @@ export default defineConfig({
       ],
     },
     sepoliaFork: {
-      type: 'http',
+      type: 'edr-simulated',
       chainType: 'l1',
-      url: configVariable('RPC_SEPOLIA'),
+      // Simulated fork: runs in-process against a snapshot of the live chain and
+      // can never broadcast. Test accounts only — no real keys are read.
+      forking: { url: configVariable('RPC_SEPOLIA') },
       chainId: 11155111,
-      accounts: [
-        configVariable('PRIVATE_KEY_SEPOLIA_01'),
-        configVariable('PRIVATE_KEY_SEPOLIA_02'),
-        configVariable('PRIVATE_KEY_SEPOLIA_03'),
-      ],
+      accounts: {
+        mnemonic: 'test test test test test test test test test test test junk',
+      },
     },
     bnb: {
       type: 'http',
       chainType: 'l1',
-      url: configVariable('RPC_BNB'),
+      // Hardware-wallet signing: no private key is ever read. `url` is the signer
+      // endpoint (Frame by default) and every transaction is signed on the device.
+      url: hardwareSignerUrl,
       chainId: 56,
-      accounts: [
-        configVariable('PRIVATE_KEY_BNB_01'),
-        configVariable('PRIVATE_KEY_BNB_02'),
-        configVariable('PRIVATE_KEY_BNB_03'),
-      ],
+      accounts: 'remote',
+      // Only a hint: scripts/deploy.ts enforces that the Frame account equals this address.
+      from: process.env.DEPLOYER_ADDRESS_BNB || undefined,
     },
     bnbFork: {
-      type: 'http',
+      type: 'edr-simulated',
       chainType: 'l1',
-      url: configVariable('RPC_BNB'),
+      // Simulated fork: runs in-process against a snapshot of the live chain and
+      // can never broadcast. Test accounts only — no real keys are read.
+      forking: { url: configVariable('RPC_BNB') },
       chainId: 56,
-      accounts: [
-        configVariable('PRIVATE_KEY_BNB_01'),
-        configVariable('PRIVATE_KEY_BNB_02'),
-        configVariable('PRIVATE_KEY_BNB_03'),
-      ],
+      accounts: {
+        mnemonic: 'test test test test test test test test test test test junk',
+      },
     },
     bnbTestnet: {
       type: 'http',
@@ -148,37 +155,37 @@ export default defineConfig({
       ],
     },
     bnbTestnetFork: {
-      type: 'http',
+      type: 'edr-simulated',
       chainType: 'l1',
-      url: configVariable('RPC_BNB_TESTNET'),
+      // Simulated fork: runs in-process against a snapshot of the live chain and
+      // can never broadcast. Test accounts only — no real keys are read.
+      forking: { url: configVariable('RPC_BNB_TESTNET') },
       chainId: 97,
-      accounts: [
-        configVariable('PRIVATE_KEY_BNB_TESTNET_01'),
-        configVariable('PRIVATE_KEY_BNB_TESTNET_02'),
-        configVariable('PRIVATE_KEY_BNB_TESTNET_03'),
-      ],
+      accounts: {
+        mnemonic: 'test test test test test test test test test test test junk',
+      },
     },
     polygon: {
       type: 'http',
       chainType: 'l1',
-      url: configVariable('RPC_POLYGON'),
+      // Hardware-wallet signing: no private key is ever read. `url` is the signer
+      // endpoint (Frame by default) and every transaction is signed on the device.
+      url: hardwareSignerUrl,
       chainId: 137,
-      accounts: [
-        configVariable('PRIVATE_KEY_POLYGON_01'),
-        configVariable('PRIVATE_KEY_POLYGON_02'),
-        configVariable('PRIVATE_KEY_POLYGON_03'),
-      ],
+      accounts: 'remote',
+      // Only a hint: scripts/deploy.ts enforces that the Frame account equals this address.
+      from: process.env.DEPLOYER_ADDRESS_POLYGON || undefined,
     },
     polygonFork: {
-      type: 'http',
+      type: 'edr-simulated',
       chainType: 'l1',
-      url: configVariable('RPC_POLYGON'),
+      // Simulated fork: runs in-process against a snapshot of the live chain and
+      // can never broadcast. Test accounts only — no real keys are read.
+      forking: { url: configVariable('RPC_POLYGON') },
       chainId: 137,
-      accounts: [
-        configVariable('PRIVATE_KEY_POLYGON_01'),
-        configVariable('PRIVATE_KEY_POLYGON_02'),
-        configVariable('PRIVATE_KEY_POLYGON_03'),
-      ],
+      accounts: {
+        mnemonic: 'test test test test test test test test test test test junk',
+      },
     },
     amoy: {
       type: 'http',
@@ -192,20 +199,23 @@ export default defineConfig({
       ],
     },
     amoyFork: {
-      type: 'http',
+      type: 'edr-simulated',
       chainType: 'l1',
-      url: configVariable('RPC_AMOY'),
+      // Simulated fork: runs in-process against a snapshot of the live chain and
+      // can never broadcast. Test accounts only — no real keys are read.
+      forking: { url: configVariable('RPC_AMOY') },
       chainId: 80002,
-      accounts: [
-        configVariable('PRIVATE_KEY_AMOY_01'),
-        configVariable('PRIVATE_KEY_AMOY_02'),
-        configVariable('PRIVATE_KEY_AMOY_03'),
-      ],
+      accounts: {
+        mnemonic: 'test test test test test test test test test test test junk',
+      },
     },
   },
   verify: {
     etherscan: {
       apiKey: configVariable('ETHERSCAN_API_KEY'),
+    },
+    sourcify: {
+      enabled: true,
     },
   },
   paths: {

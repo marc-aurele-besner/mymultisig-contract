@@ -57,6 +57,13 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   ///         `uint256 validUntil` deadline so signatures carry an explicit
   ///         expiry. `validUntil == 0` means "no expiry" (matches Safe's
   ///         convention).
+  /// @dev The type string below declares `uint96 nonce`, but `generateHash`
+  ///      takes the nonce as a `uint256` and `abi.encode`s it as a full
+  ///      32-byte word. For any value below 2**96 (every real nonce, since
+  ///      `_txnNonce` is a `uint96`) that word is identical to the EIP-712
+  ///      encoding of a `uint96`, so signatures over the declared type match.
+  ///      The string must stay as-is: changing it changes the typehash and
+  ///      invalidates every existing signature.
   bytes32 private constant _TRANSACTION_TYPEHASH =
     keccak256('Transaction(address to,uint256 value,bytes data,uint256 gas,uint96 nonce,uint256 validUntil)');
 
@@ -178,6 +185,10 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   /// @notice `removeOwner` was called for an address that is not a current
   ///         owner.
   error OwnerToRemoveMustBeOwner();
+  /// @notice `prevOwner` passed to `removeOwner` / `replaceOwner` is not the
+  ///         entry pointing at the owner being removed or replaced in the
+  ///         owners linked list.
+  error InvalidPrevOwner();
   error NotOwner();
   error NotEnoughGas();
   error OwnerAlreadyExists();
@@ -218,7 +229,7 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   ///         factory proxy). Part of the EIP-712 domain separator, which is
   ///         fixed at deploy time.
   function version() public pure virtual returns (string memory) {
-    return '0.5.2';
+    return '0.5.3';
   }
 
   /// @notice Retrieves the current threshold value
@@ -234,7 +245,7 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   }
 
   /// @notice Retrieves the last txn nonce used
-  /// @return The txn nonce value as a uint16.
+  /// @return The txn nonce value as a uint96.
   function nonce() public view virtual returns (uint96) {
     return _txnNonce;
   }
@@ -395,7 +406,8 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   /// @param value The amount of Ether to be transferred.
   /// @param data The data to be passed along with the transaction.
   /// @param txnGas The gas limit for the transaction.
-  /// @param signatures The signatures to be used for the transaction.
+  /// @param signatures ABI-encoded `(address owner, bytes sig)[]` votes, sorted strictly
+  ///        ascending by owner address, to be used for the transaction.
   function execTransaction(
     address to,
     uint256 value,
@@ -417,7 +429,8 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   /// @param data The data to be passed along with the transaction.
   /// @param txnGas The gas limit for the transaction.
   /// @param validUntil Unix timestamp deadline; `0` disables the check.
-  /// @param signatures The signatures to be used for the transaction.
+  /// @param signatures ABI-encoded `(address owner, bytes sig)[]` votes, sorted strictly
+  ///        ascending by owner address, to be used for the transaction.
   function execTransaction(
     address to,
     uint256 value,
@@ -515,7 +528,8 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   /// @param validUntil Unix timestamp after which the signature is no longer
   ///        valid. `0` disables the deadline check (signatures never expire).
   ///        Baked into the EIP-712 hash so the bound signatures must match.
-  /// @param signatures The signatures to be used for the transaction.
+  /// @param signatures ABI-encoded `(address owner, bytes sig)[]` votes, sorted strictly
+  ///        ascending by owner address, to be used for the transaction.
   function _execTransaction(
     address to,
     uint256 value,
@@ -650,7 +664,8 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   ///         address) would also count as a wallet vote. Since 0.5.2.
   /// @param hash The hash the caller wants validated.
   /// @param signature ABI-encoded `(address owner, bytes sig)[]` of owner
-  ///        votes over `getMessageHash(abi.encode(hash))`, or empty bytes to
+  ///        votes, sorted strictly ascending by owner address, over
+  ///        `getMessageHash(abi.encode(hash))`, or empty bytes to
   ///        check for an on-chain `signMessage` approval of `hash` (see
   ///        `signMessage`).
   /// @return magicValue `bytes4(0x1626ba7e)` on success, `bytes4(0xffffffff)` otherwise.
@@ -718,7 +733,8 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   /// @param validUntil Unix timestamp after which the signature is no longer
   ///        valid. `0` disables the deadline check (signatures never expire).
   ///        Baked into the EIP-712 hash so the bound signatures must match.
-  /// @param signatures The signatures to be used for the transaction.
+  /// @param signatures ABI-encoded `(address owner, bytes sig)[]` votes, sorted strictly
+  ///        ascending by owner address, to be used for the transaction.
   /// @return valid True if the signature is valid, false otherwise.
   function isValidSignature(
     address to,
@@ -742,45 +758,84 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   ///         tx hash without any signature payload. An approval from an
   ///         address that is no longer an owner is skipped — it neither
   ///         counts toward the threshold nor blocks the remaining votes.
+  ///         The off-chain votes MUST be sorted strictly ascending by owner
+  ///         address (compared as numbers, as in Safe). Each vote examined
+  ///         must have an owner greater than the previous one's, otherwise
+  ///         the whole check returns false: a duplicated owner or a misordered
+  ///         list is rejected without any scan. Votes after the point where
+  ///         the threshold is reached are not examined, and on-chain
+  ///         approvals are counted first and are not subject to the ordering.
   ///         Each owner counts at most once: a vote whose owner already
-  ///         approved on-chain, or already appeared at an earlier index of
-  ///         the same `Vote[]`, is skipped. This mirrors the per-`(nonce,
-  ///         owner)` slot bookkeeping of the mutating
+  ///         approved on-chain is skipped. This mirrors the mutating
   ///         `_validateSignatureForHash` path, so a payload accepted here
-  ///         also reaches threshold inside `execTransaction` (build payloads
-  ///         with one entry per owner — a duplicated owner never adds a
-  ///         second vote on either path).
+  ///         also reaches threshold inside `execTransaction`.
   function _checkSignatures(
     bytes32 txHash,
     uint256 txnNonce,
     bytes memory signatures
   ) internal view virtual returns (bool valid) {
+    (uint256 counted, ) = _countVotes(txHash, txnNonce, signatures, false);
+    return counted >= _threshold;
+  }
+
+  /// @notice The single vote-counting walk behind `_checkSignatures` (view)
+  ///         and `_validateSignatureForHash` (mutating). It never writes
+  ///         state: with `record` set it additionally skips votes whose
+  ///         `(nonce, owner)` slot is already consumed and returns, in
+  ///         `voters[0..counted)`, the owners the caller must then pass to
+  ///         `_recordVote`. Every vote that counts is recorded, so
+  ///         `counted` is also the number of entries to record.
+  /// @dev    Order: on-chain approvals first, then the decoded votes, which
+  ///         are only decoded when the approvals fall short. An ordering
+  ///         violation returns early with `counted < threshold`, so callers
+  ///         read it as invalid.
+  function _countVotes(
+    bytes32 txHash,
+    uint256 txnNonce,
+    bytes memory signatures,
+    bool record
+  ) internal view virtual returns (uint256 counted, address[] memory voters) {
     uint16 threshold_ = _threshold;
     address[] storage approved = _approvedOwners[txHash];
     uint256 approvedLength = approved.length;
-    uint256 counted;
+    voters = new address[](record ? approvedLength + threshold_ : 0);
     for (uint256 i; i < approvedLength; ) {
       unchecked {
-        if (isOwner(approved[i])) ++counted;
+        address approvedOwner = approved[i];
+        if (isOwner(approvedOwner) && !(record && _isVoteConsumed(txnNonce, approvedOwner))) {
+          if (record) voters[counted] = approvedOwner;
+          ++counted;
+        }
         ++i;
       }
     }
-    if (counted >= threshold_) return true;
+    if (counted >= threshold_) return (counted, voters);
     Vote[] memory votes = _decodeVotes(signatures);
     uint256 votesLength = votes.length;
+    address lastOwner = address(0);
     for (uint256 i = 0; i < votesLength; ) {
       unchecked {
         if (counted >= threshold_) break;
         address voteOwner = votes[i].owner;
-        bool duplicate = _approvedHashes[txHash][voteOwner];
-        for (uint256 j; j < i && !duplicate; ++j) {
-          if (votes[j].owner == voteOwner) duplicate = true;
+        // Strictly ascending owners: rejects duplicates and misordering at once.
+        if (voteOwner <= lastOwner) return (counted, voters);
+        lastOwner = voteOwner;
+        if (
+          !_approvedHashes[txHash][voteOwner] &&
+          _validateVote(txHash, voteOwner, votes[i].sig) &&
+          !(record && _isVoteConsumed(txnNonce, voteOwner))
+        ) {
+          if (record) voters[counted] = voteOwner;
+          ++counted;
         }
-        if (!duplicate && _validateVote(txHash, voteOwner, votes[i].sig)) ++counted;
         ++i;
       }
     }
-    return counted >= threshold_;
+  }
+
+  /// @dev Read-only twin of the slot test in `_recordVote` (same key packing).
+  function _isVoteConsumed(uint256 txnNonce, address owner) internal view returns (bool) {
+    return _ownerNonceSigned[(uint256(uint160(owner)) << 96) | uint256(uint96(txnNonce))];
   }
 
   /// @notice Validates one `(owner, sig)` pair against `txHash` and, on success,
@@ -859,7 +914,8 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   ///        Baked into the EIP-712 hash so the bound signatures must match.
   ///        Reverts with `SignatureExpired` if `validUntil != 0` and
   ///        `block.timestamp > validUntil`.
-  /// @param signatures The signatures to be used for the transaction.
+  /// @param signatures ABI-encoded `(address owner, bytes sig)[]` votes, sorted strictly
+  ///        ascending by owner address, to be used for the transaction.
   /// @return valid True if the signature is valid, false otherwise.
   function _validateSignature(
     address to,
@@ -879,41 +935,25 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   ///         `MyMultiSigExtended`'s 7-field (`operation`-bound) validator.
   ///         Counts on-chain approvals plus decoded signature votes against
   ///         `txHash`, consuming each vote's `(nonce, owner)` slot via
-  ///         `_recordVote`. The caller is responsible for any expiry /
-  ///         used-nonce pre-checks and for computing the right typed-data hash.
+  ///         `_recordVote`. The off-chain votes must be sorted strictly
+  ///         ascending by owner address: the first examined vote whose owner
+  ///         is not greater than the previous one's makes the function return
+  ///         false (approvals are not pruned). The caller is responsible for
+  ///         any expiry / used-nonce pre-checks and for computing the right
+  ///         typed-data hash.
   function _validateSignatureForHash(
     bytes32 txHash,
     uint256 txnNonce,
     bytes memory signatures
   ) internal virtual returns (bool valid) {
-    uint16 threshold_ = _threshold;
-    // On-chain approvals count as votes and consume their (nonce, owner)
-    // slot. An approval from an address that is no longer an owner, or whose
-    // (nonce, owner) slot is already consumed, is skipped — it neither counts
-    // toward the threshold nor blocks the remaining votes.
-    address[] storage approved = _approvedOwners[txHash];
-    uint256 approvedLength = approved.length;
-    uint256 counted;
-    for (uint256 i; i < approvedLength; ) {
+    (uint256 counted, address[] memory voters) = _countVotes(txHash, txnNonce, signatures, true);
+    for (uint256 i; i < counted; ) {
       unchecked {
-        address approvedOwner = approved[i];
-        if (isOwner(approvedOwner) && _recordVote(txHash, txnNonce, approvedOwner)) ++counted;
+        _recordVote(txHash, txnNonce, voters[i]);
         ++i;
       }
     }
-    if (counted < threshold_) {
-      Vote[] memory votes = _decodeVotes(signatures);
-      uint256 votesLength = votes.length;
-      for (uint256 i = 0; i < votesLength; ) {
-        unchecked {
-          if (counted >= threshold_) break;
-          if (_validateVote(txHash, votes[i].owner, votes[i].sig) && _recordVote(txHash, txnNonce, votes[i].owner))
-            ++counted;
-          ++i;
-        }
-      }
-    }
-    valid = counted >= threshold_;
+    valid = counted >= _threshold;
     // The hash is about to execute (or be scheduled): its on-chain approvals
     // are consumed, so clear them. This keeps `getApprovedOwners` accurate
     // and stops stale entries (e.g. from since-removed owners) from
@@ -953,9 +993,18 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
     address owner;
     bytes sig;
   }
-  ///         with a fixed gas stipend and returns whether the magic value
-  ///         came back. Returns false on any failure path: revert, OOG,
-  ///         short returndata, or non-matching magic.
+
+  /// @notice Checks a contract owner's EIP-1271 signature by calling
+  ///         `signer.isValidSignature(hash, sig)` via `staticcall`.
+  /// @dev The call forwards a fixed gas stipend (`_ERC1271_GAS_STIPEND`) and
+  ///      returns whether the 32-byte return value equals the right-padded
+  ///      EIP-1271 magic value (`_ERC1271_MAGIC`). Returns false on any
+  ///      failure path: revert, out of gas, short returndata, or
+  ///      non-matching magic. It never reverts on a misbehaving `signer`.
+  /// @param signer The contract owner expected to validate the signature.
+  /// @param hash The EIP-712 hash that was signed.
+  /// @param sig The signature bytes forwarded verbatim to `signer`.
+  /// @return True if `signer` returned the EIP-1271 magic value.
   function _isValidERC1271(
     address signer,
     bytes32 hash,
@@ -1000,37 +1049,29 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   }
 
   /// @notice Removes an owner
+  /// @param prevOwner The entry pointing at `owner` in the owners linked list.
   /// @param owner The owner to be removed.
   /// @dev This function can only be called inside a multisig transaction.
-
-  function _removeOwner(address owner) internal virtual {
+  function _removeOwner(address prevOwner, address owner) internal virtual {
     if (!isOwner(owner)) revert OwnerToRemoveMustBeOwner();
     if (_ownerCount <= _threshold) revert CannotRemoveOwnerBelowThreshold();
-    _ownersNext[_findPrevOwner(owner)] = _ownersNext[owner];
+    if (_ownersNext[prevOwner] != owner) revert InvalidPrevOwner();
+    _ownersNext[prevOwner] = _ownersNext[owner];
     delete _ownersNext[owner];
     --_ownerCount;
     emit OwnerRemoved(owner);
   }
 
-  /// @dev Walks the owners linked list to find the entry pointing at
-  ///      `owner`. The caller has already verified `owner` is a current
-  ///      owner, so the walk always terminates. O(n) SLOADs, but owner
-  ///      removal / replacement is a rare admin action.
-  function _findPrevOwner(address owner) private view returns (address prev) {
-    prev = _SENTINEL_OWNER;
-    address cursor = _ownersNext[_SENTINEL_OWNER];
-    while (cursor != owner) {
-      prev = cursor;
-      cursor = _ownersNext[cursor];
-    }
-  }
-
   /// @notice Removes an owner
+  /// @param prevOwner The entry pointing at `owner` in the owners linked
+  ///        list: the owner listed just before it (see `getOwners`), or
+  ///        `address(0x1)` when `owner` is first in the list.
   /// @param owner The owner to be removed.
   /// @dev This function can only be called inside a multisig transaction.
-
-  function removeOwner(address owner) public virtual onlyThis {
-    _removeOwner(owner);
+  ///      Reverts with `InvalidPrevOwner` when `prevOwner` does not point
+  ///      at `owner`.
+  function removeOwner(address prevOwner, address owner) public virtual onlyThis {
+    _removeOwner(prevOwner, owner);
   }
 
   /// @notice Changes the threshold
@@ -1051,25 +1092,32 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   }
 
   /// @notice Replaces an owner with a new owner
+  /// @param prevOwner The entry pointing at `oldOwner` in the owners linked
+  ///        list: the owner listed just before it (see `getOwners`), or
+  ///        `address(0x1)` when `oldOwner` is first in the list.
   /// @param oldOwner The owner to be replaced.
   /// @param newOwner The new owner.
   /// @dev This function can only be called inside a multisig transaction.
-  function replaceOwner(address oldOwner, address newOwner) public virtual onlyThis {
-    _replaceOwner(oldOwner, newOwner);
+  ///      Reverts with `InvalidPrevOwner` when `prevOwner` does not point
+  ///      at `oldOwner`.
+  function replaceOwner(address prevOwner, address oldOwner, address newOwner) public virtual onlyThis {
+    _replaceOwner(prevOwner, oldOwner, newOwner);
   }
 
   /// @notice Replaces an owner with a new owner (internal)
+  /// @param prevOwner The entry pointing at `oldOwner` in the owners linked list.
   /// @param oldOwner The owner to be replaced.
   /// @param newOwner The new owner.
   /// @dev This function can only be called inside a multisig transaction.
-  function _replaceOwner(address oldOwner, address newOwner) internal virtual {
+  function _replaceOwner(address prevOwner, address oldOwner, address newOwner) internal virtual {
     if (!isOwner(oldOwner)) revert OldOwnerMustBeOwner();
     if (isOwner(newOwner)) revert NewOwnerMustNotBeOwner();
     if (newOwner == address(0) || newOwner == _SENTINEL_OWNER) revert NewOwnerMustNotBeZero();
     // Splice the new owner into the old owner's position in the linked
     // list, so list order is preserved.
+    if (_ownersNext[prevOwner] != oldOwner) revert InvalidPrevOwner();
     _ownersNext[newOwner] = _ownersNext[oldOwner];
-    _ownersNext[_findPrevOwner(oldOwner)] = newOwner;
+    _ownersNext[prevOwner] = newOwner;
     delete _ownersNext[oldOwner];
     emit OwnerRemoved(oldOwner);
     emit OwnerAdded(newOwner);
@@ -1083,7 +1131,10 @@ contract MyMultiSig is ReentrancyGuard, EIP712, IERC1271, ERC721Holder, ERC1155H
   /// @param value The amount of Ether to be transferred.
   /// @param data The data to be passed along with the transaction.
   /// @param txnGas The gas limit for the transaction.
-  /// @param txnNonce The nonce bound to the transaction.
+  /// @param txnNonce The nonce bound to the transaction. Typed `uint256` here
+  ///        and encoded as a 32-byte word, while the EIP-712 type string
+  ///        declares `uint96 nonce` (see `_TRANSACTION_TYPEHASH`); the two
+  ///        encodings coincide for values below 2**96.
   /// @param validUntil Unix timestamp after which the signature is invalid;
   ///        `0` means "no expiry".
   function generateHash(

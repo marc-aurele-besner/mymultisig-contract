@@ -255,7 +255,7 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
   ///         the typehash differs (a 7-field hash binds the `operation`
   ///         byte; the base wallet uses a 6-field hash).
   function version() public pure virtual override returns (string memory) {
-    return '0.5.2';
+    return '0.5.3';
   }
 
   // ---------------------------------------------------------------------------
@@ -347,17 +347,19 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
   }
 
   /// @notice Removes an owner
+  /// @param prevOwner The entry pointing at `owner` in the owners linked list.
   /// @param owner The owner to be removed.
   /// @dev This function can only be called inside a multisig transaction.
   ///      The owner's registered delegate (if any) is freed so the address
   ///      can be registered as a delegate again.
-  function _removeOwner(address owner) internal virtual override {
+  function _removeOwner(address prevOwner, address owner) internal virtual override {
     _clearDelegate(owner);
     _ownersOrDelegates[owner] = false;
-    super._removeOwner(owner);
+    super._removeOwner(prevOwner, owner);
   }
 
   /// @notice Replaces an owner with a new owner (internal)
+  /// @param prevOwner The entry pointing at `oldOwner` in the owners linked list.
   /// @param oldOwner The owner to be replaced.
   /// @param newOwner The new owner.
   /// @dev This function can only be called inside a multisig transaction.
@@ -365,11 +367,11 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
   ///      address can be registered as a delegate again. When the delegate
   ///      itself becomes the new owner (the `takeOverOwnership` path), it is
   ///      re-registered right after via `_ownersOrDelegates[newOwner]`.
-  function _replaceOwner(address oldOwner, address newOwner) internal virtual override {
+  function _replaceOwner(address prevOwner, address oldOwner, address newOwner) internal virtual override {
     _clearDelegate(oldOwner);
     _ownersOrDelegates[oldOwner] = false;
     _ownersOrDelegates[newOwner] = true;
-    super._replaceOwner(oldOwner, newOwner);
+    super._replaceOwner(prevOwner, oldOwner, newOwner);
   }
 
   /// @dev Frees `owner`'s registered delegate: releases the delegate's
@@ -427,7 +429,14 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     _recordOwnerApproval(msg.sender);
   }
 
-  function takeOverOwnership(address owner) external virtual {
+  /// @notice Lets an inactive owner's delegate take over that owner's seat.
+  /// @param prevOwner The entry pointing at `owner` in the owners linked
+  ///        list: the owner listed just before it (see `getOwners`), or
+  ///        `address(0x1)` when `owner` is first in the list.
+  /// @param owner The inactive owner whose seat is taken over.
+  /// @dev Reverts with `InvalidPrevOwner` when `prevOwner` does not point
+  ///      at `owner`. The delegate takes `owner`'s position in the list.
+  function takeOverOwnership(address prevOwner, address owner) external virtual {
     if (!isOwner(owner)) revert OwnerIsNotAnOwner();
     OwnerSettings memory tempOwnerSettings = _ownerSettings[owner];
     if (tempOwnerSettings.delegate != msg.sender) revert SenderNotDelegatee();
@@ -437,7 +446,7 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     _ownerSettings[msg.sender].delegate = address(0);
     // `_replaceOwner` clears the inactive owner's delegate slot (this
     // caller) and immediately re-registers the caller as an owner.
-    _replaceOwner(owner, msg.sender);
+    _replaceOwner(prevOwner, owner, msg.sender);
   }
 
   /// @notice Permanently invalidates `nonce`: no transaction signed for it
@@ -480,8 +489,8 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
   function _isDefaultSensitiveSelector(bytes4 sel) internal pure virtual returns (bool) {
     return
       sel == bytes4(keccak256('addOwner(address)')) ||
-      sel == bytes4(keccak256('removeOwner(address)')) ||
-      sel == bytes4(keccak256('replaceOwner(address,address)')) ||
+      sel == bytes4(keccak256('removeOwner(address,address)')) ||
+      sel == bytes4(keccak256('replaceOwner(address,address,address)')) ||
       sel == bytes4(keccak256('changeThreshold(uint16)')) ||
       sel == bytes4(keccak256('setTransferInactiveOwnershipAfter(uint256)')) ||
       sel == bytes4(keccak256('setOwnerSettings(address,uint256,address)')) ||
@@ -837,7 +846,9 @@ contract MyMultiSigExtended is MyMultiSig, IAccount {
     uint256 cap = _dailyLimitPerOwner[recovered];
     if (cap == 0) revert AllowanceLimitNotSet(recovered);
     _rolloverIfNeeded(recovered);
-    uint256 remaining = cap - _dailySpentByOwner[recovered];
+    uint256 spent = _dailySpentByOwner[recovered];
+    // Saturate at zero: the cap may have been lowered below `spent`.
+    uint256 remaining = cap > spent ? cap - spent : 0;
     if (value > remaining) revert DailySpendingLimitExceeded(recovered, value, remaining);
 
     _preExecChecks(to, value, data);

@@ -14,6 +14,7 @@ export default {
   ARRAY_LENGTH_MISMATCH: 'ArrayLengthMismatch',
   TX_SUCCESS_REQUIRED: 'TxSuccessRequired',
   OWNER_TO_REMOVE_MUST_BE_OWNER: 'OwnerToRemoveMustBeOwner',
+  INVALID_PREV_OWNER: 'InvalidPrevOwner',
   SCHEDULE_NONCE_NOT_CURRENT: 'ScheduleNonceNotCurrent',
 
   THRESHOLD_MUST_BE_GREATER_THAN_ZERO: 'ThresholdMustBeGreaterThanZero',

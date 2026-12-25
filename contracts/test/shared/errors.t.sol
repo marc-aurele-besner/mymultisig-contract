@@ -34,6 +34,7 @@ contract Errors is Test {
     ArrayLengthMismatch,
     TxSuccessRequired,
     OwnerToRemoveMustBeOwner,
+    InvalidPrevOwner,
     ScheduleNonceNotCurrent
   }
 
@@ -59,6 +60,7 @@ contract Errors is Test {
     _errors[RevertStatus.ArrayLengthMismatch] = MyMultiSig.ArrayLengthMismatch.selector;
     _errors[RevertStatus.TxSuccessRequired] = MyMultiSig.TxSuccessRequired.selector;
     _errors[RevertStatus.OwnerToRemoveMustBeOwner] = MyMultiSig.OwnerToRemoveMustBeOwner.selector;
+    _errors[RevertStatus.InvalidPrevOwner] = MyMultiSig.InvalidPrevOwner.selector;
     _errors[RevertStatus.ScheduleNonceNotCurrent] = MyMultiSigExtended.ScheduleNonceNotCurrent.selector;
   }
 

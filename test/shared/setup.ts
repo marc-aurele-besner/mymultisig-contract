@@ -1,7 +1,7 @@
-import { existsSync, readFileSync, writeFileSync } from 'fs'
 import { network } from 'hardhat'
 
 import constants from '../../constants'
+import { retrieveContract, saveContract } from '../../scripts/lib/addressBook'
 
 const connection = await network.getOrCreate()
 const { ethers } = connection
@@ -25,86 +25,6 @@ export interface SetupContractReturn {
   threshold: number
 }
 
-// Manual ERC1967-style transparent proxy deployment. The Hardhat v3
-// ecosystem has no `@openzeppelin/hardhat-upgrades` plugin (yet), but the
-// `MockTransparentUpgradeableProxy` mock the repo already ships under
-// `contracts/mocks/` is the same wrapper a v2 `upgrades.deployProxy`
-// would produce. We deploy the implementation, then the proxy pointing
-// at it with the `initialize()` selector as the bootstrap call.
-const deployProxy = async (
-  implementationFactory: any,
-  constructorArgs: any[],
-  deployerAddress: string,
-  initCalldata: string,
-  overrides: { gasLimit?: number } = {},
-) => {
-  const implementation = await implementationFactory.deploy(...constructorArgs, overrides)
-  await implementation.waitForDeployment()
-  const proxyFactory = await ethers.getContractFactory('MockTransparentUpgradeableProxy')
-  const proxy = await proxyFactory.deploy(implementation.target, deployerAddress, initCalldata, overrides)
-  await proxy.waitForDeployment()
-  return { implementation, proxy }
-}
-
-// Lightweight replacement for `deployment-tool`'s `addressBook`. The address
-// book only persists to disk on live networks; on `hardhat`/`localhost`/
-// `anvil` the original implementation was a no-op.
-const ADDRESS_BOOK_FILES = ['contractsAddressDeployed.json', 'contractsAddressDeployedHistory.json']
-const localNetworks = new Set(['default', 'hardhat', 'localhost', 'anvil', 'anvil9999'])
-
-const readAddressBook = (file: string): any[] => {
-  if (!existsSync(file)) return []
-  try {
-    return JSON.parse(readFileSync(file, 'utf8'))
-  } catch {
-    return []
-  }
-}
-
-const writeAddressBook = (file: string, entries: any[]) => {
-  writeFileSync(file, JSON.stringify(entries, null, 2) + '\n')
-}
-
-const saveContract = async (
-  contractName: string,
-  contractAddress: string,
-  netName: string,
-  deployerAddress: string,
-  chainId: number,
-  blockHash: string,
-  blockNumber: number,
-  _tag: any,
-  extra: Record<string, any>,
-) => {
-  if (localNetworks.has(netName)) return
-  const entry = {
-    name: contractName,
-    address: contractAddress,
-    network: netName,
-    deployer: deployerAddress,
-    deploymentDate: new Date(),
-    chainId,
-    blockHash,
-    blockNumber,
-    tag: '',
-    extra,
-  }
-  const fileEntries = readAddressBook(ADDRESS_BOOK_FILES[0]).filter(
-    (e) => !(e.name === contractName && e.network === netName),
-  )
-  fileEntries.unshift(entry)
-  writeAddressBook(ADDRESS_BOOK_FILES[0], fileEntries)
-  const historyEntries = readAddressBook(ADDRESS_BOOK_FILES[1])
-  historyEntries.push(entry)
-  writeAddressBook(ADDRESS_BOOK_FILES[1], historyEntries)
-}
-
-const retrieveContract = async (contractName: string, netName: string): Promise<string> => {
-  const entries = readAddressBook(ADDRESS_BOOK_FILES[0])
-  const match = entries.find((e) => e.name === contractName && e.network === netName)
-  return match ? (match.address as string) : ''
-}
-
 const setupContract = async (
   contractName = constants.CONTRACT_NAME as string,
   ownersAddresses = [] as string[],
@@ -122,7 +42,10 @@ const setupContract = async (
   const LOCAL_CHAIN_IDS = [31337n, 9999n]
   const networkInfo = await ethers.provider.getNetwork()
   const isLocalNetwork =
-    networkName === 'default' || networkName === 'hardhat' || LOCAL_CHAIN_IDS.includes(networkInfo.chainId)
+    networkName === 'default' ||
+    networkName === 'hardhat' ||
+    networkName.endsWith('Fork') ||
+    LOCAL_CHAIN_IDS.includes(networkInfo.chainId)
   // Cap the explicit deploy `gasLimit` under EIP-7825's 16M per-tx
   // gas cap. EDR enforces this cap even when `transactionGasCap`
   // is set in config, and the explicit `gasLimit` here would
@@ -152,35 +75,16 @@ const setupContract = async (
     )
     await myMultiSigAdvancedDeployer.waitForDeployment()
 
-    // Manual transparent-proxy deployment replacing `upgrades.deployProxy`.
+    // The factory is immutable: deploy it directly with its constructor.
+    // No proxy, no ProxyAdmin, no initialize call.
     ContractFactory = await ethers.getContractFactory(contractName)
-    const implementationContract = await ContractFactory.deploy(
+    contract = await ContractFactory.deploy(
       myMultiSigDeployer.target,
       myMultiSigExtendedDeployer.target,
       myMultiSigAdvancedDeployer.target,
       deployOverrides,
     )
-    await implementationContract.waitForDeployment()
-
-    // `MyMultiSigFactory.initialize()` is the bootstrap call. The Hardhat v3
-    // ecosystem lacks a v3 `oz-upgrades` plugin, so we encode the selector
-    // by hand and pass it as the proxy's `_data`.
-    const initFragment = ContractFactory.interface.getFunction('initialize')
-    const initCalldata = ContractFactory.interface.encodeFunctionData(initFragment, [])
-
-    const ProxyAdminFactory = await ethers.getContractFactory('MockProxyAdmin')
-    const proxyAdmin = await ProxyAdminFactory.deploy(deployOverrides)
-    await proxyAdmin.waitForDeployment()
-
-    const ProxyFactory = await ethers.getContractFactory('MockTransparentUpgradeableProxy')
-    const proxy = await ProxyFactory.deploy(
-      implementationContract.target,
-      proxyAdmin.target,
-      initCalldata,
-      deployOverrides,
-    )
-    await proxy.waitForDeployment()
-    contract = implementationContract.attach(proxy.target) as any
+    await contract.waitForDeployment()
   } else {
     if (!deployExtended) {
       ContractFactory = await ethers.getContractFactory(contractName)

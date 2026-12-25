@@ -34,8 +34,8 @@ encodeFunctionData(functionFragment: 'onERC1155BatchReceived', values: [AddressL
 encodeFunctionData(functionFragment: 'onERC1155Received', values: [AddressLike, AddressLike, BigNumberish, BigNumberish, BytesLike]): string;
 encodeFunctionData(functionFragment: 'onERC721Received', values: [AddressLike, AddressLike, BigNumberish, BytesLike]): string;
 encodeFunctionData(functionFragment: 'ownerCount', values?: undefined): string;
-encodeFunctionData(functionFragment: 'removeOwner', values: [AddressLike]): string;
-encodeFunctionData(functionFragment: 'replaceOwner', values: [AddressLike, AddressLike]): string;
+encodeFunctionData(functionFragment: 'removeOwner', values: [AddressLike, AddressLike]): string;
+encodeFunctionData(functionFragment: 'replaceOwner', values: [AddressLike, AddressLike, AddressLike]): string;
 encodeFunctionData(functionFragment: 'requireTxSuccess', values?: undefined): string;
 encodeFunctionData(functionFragment: 'revokeApproval', values: [BytesLike]): string;
 encodeFunctionData(functionFragment: 'setRequireTxSuccess', values: [boolean]): string;
@@ -85,7 +85,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     export namespace ApproveHashEvent {
       export type InputTuple = [owner: AddressLike, hash: BytesLike];
       export type OutputTuple = [owner: string, hash: string];
-      export interface OutputObject {owner: string, hash: string };
+      export interface OutputObject {owner: string, hash: string }
       export type Event = TypedContractEvent<InputTuple, OutputTuple, OutputObject>
       export type Filter = TypedDeferredTopicFilter<Event>
       export type Log = TypedEventLog<Event>
@@ -97,7 +97,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     export namespace ContractEndOfLifeEvent {
       export type InputTuple = [txNonceLefts: BigNumberish];
       export type OutputTuple = [txNonceLefts: bigint];
-      export interface OutputObject {txNonceLefts: bigint };
+      export interface OutputObject {txNonceLefts: bigint }
       export type Event = TypedContractEvent<InputTuple, OutputTuple, OutputObject>
       export type Filter = TypedDeferredTopicFilter<Event>
       export type Log = TypedEventLog<Event>
@@ -109,7 +109,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     export namespace EIP712DomainChangedEvent {
       export type InputTuple = [];
       export type OutputTuple = [];
-      export interface OutputObject {};
+      export interface OutputObject {}
       export type Event = TypedContractEvent<InputTuple, OutputTuple, OutputObject>
       export type Filter = TypedDeferredTopicFilter<Event>
       export type Log = TypedEventLog<Event>
@@ -121,7 +121,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     export namespace MessageSignedEvent {
       export type InputTuple = [msgHash: BytesLike];
       export type OutputTuple = [msgHash: string];
-      export interface OutputObject {msgHash: string };
+      export interface OutputObject {msgHash: string }
       export type Event = TypedContractEvent<InputTuple, OutputTuple, OutputObject>
       export type Filter = TypedDeferredTopicFilter<Event>
       export type Log = TypedEventLog<Event>
@@ -133,7 +133,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     export namespace MessageUnsignedEvent {
       export type InputTuple = [msgHash: BytesLike];
       export type OutputTuple = [msgHash: string];
-      export interface OutputObject {msgHash: string };
+      export interface OutputObject {msgHash: string }
       export type Event = TypedContractEvent<InputTuple, OutputTuple, OutputObject>
       export type Filter = TypedDeferredTopicFilter<Event>
       export type Log = TypedEventLog<Event>
@@ -145,7 +145,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     export namespace MultiRequestExecutedEvent {
       export type InputTuple = [txNonce: BigNumberish, successes: boolean[], returnData: BytesLike[]];
       export type OutputTuple = [txNonce: bigint, successes: boolean[], returnData: string[]];
-      export interface OutputObject {txNonce: bigint, successes: boolean[], returnData: string[] };
+      export interface OutputObject {txNonce: bigint, successes: boolean[], returnData: string[] }
       export type Event = TypedContractEvent<InputTuple, OutputTuple, OutputObject>
       export type Filter = TypedDeferredTopicFilter<Event>
       export type Log = TypedEventLog<Event>
@@ -157,7 +157,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     export namespace OwnerAddedEvent {
       export type InputTuple = [owner: AddressLike];
       export type OutputTuple = [owner: string];
-      export interface OutputObject {owner: string };
+      export interface OutputObject {owner: string }
       export type Event = TypedContractEvent<InputTuple, OutputTuple, OutputObject>
       export type Filter = TypedDeferredTopicFilter<Event>
       export type Log = TypedEventLog<Event>
@@ -169,7 +169,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     export namespace OwnerRemovedEvent {
       export type InputTuple = [owner: AddressLike];
       export type OutputTuple = [owner: string];
-      export interface OutputObject {owner: string };
+      export interface OutputObject {owner: string }
       export type Event = TypedContractEvent<InputTuple, OutputTuple, OutputObject>
       export type Filter = TypedDeferredTopicFilter<Event>
       export type Log = TypedEventLog<Event>
@@ -181,7 +181,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     export namespace RequireTxSuccessSetEvent {
       export type InputTuple = [required: boolean];
       export type OutputTuple = [required: boolean];
-      export interface OutputObject {required: boolean };
+      export interface OutputObject {required: boolean }
       export type Event = TypedContractEvent<InputTuple, OutputTuple, OutputObject>
       export type Filter = TypedDeferredTopicFilter<Event>
       export type Log = TypedEventLog<Event>
@@ -193,7 +193,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     export namespace RevokeApprovalEvent {
       export type InputTuple = [owner: AddressLike, hash: BytesLike];
       export type OutputTuple = [owner: string, hash: string];
-      export interface OutputObject {owner: string, hash: string };
+      export interface OutputObject {owner: string, hash: string }
       export type Event = TypedContractEvent<InputTuple, OutputTuple, OutputObject>
       export type Filter = TypedDeferredTopicFilter<Event>
       export type Log = TypedEventLog<Event>
@@ -205,7 +205,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     export namespace ThresholdChangedEvent {
       export type InputTuple = [threshold: BigNumberish];
       export type OutputTuple = [threshold: bigint];
-      export interface OutputObject {threshold: bigint };
+      export interface OutputObject {threshold: bigint }
       export type Event = TypedContractEvent<InputTuple, OutputTuple, OutputObject>
       export type Filter = TypedDeferredTopicFilter<Event>
       export type Log = TypedEventLog<Event>
@@ -217,7 +217,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     export namespace TransactionExecutedEvent {
       export type InputTuple = [sender: AddressLike, to: AddressLike, value: BigNumberish, data: BytesLike, txnGas: BigNumberish, txnNonce: BigNumberish];
       export type OutputTuple = [sender: string, to: string, value: bigint, data: string, txnGas: bigint, txnNonce: bigint];
-      export interface OutputObject {sender: string, to: string, value: bigint, data: string, txnGas: bigint, txnNonce: bigint };
+      export interface OutputObject {sender: string, to: string, value: bigint, data: string, txnGas: bigint, txnNonce: bigint }
       export type Event = TypedContractEvent<InputTuple, OutputTuple, OutputObject>
       export type Filter = TypedDeferredTopicFilter<Event>
       export type Log = TypedEventLog<Event>
@@ -229,7 +229,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     export namespace TxFailureEvent {
       export type InputTuple = [sender: AddressLike, to: AddressLike, value: BigNumberish, data: BytesLike, txnGas: BigNumberish, txnNonce: BigNumberish, reason: BytesLike];
       export type OutputTuple = [sender: string, to: string, value: bigint, data: string, txnGas: bigint, txnNonce: bigint, reason: string];
-      export interface OutputObject {sender: string, to: string, value: bigint, data: string, txnGas: bigint, txnNonce: bigint, reason: string };
+      export interface OutputObject {sender: string, to: string, value: bigint, data: string, txnGas: bigint, txnNonce: bigint, reason: string }
       export type Event = TypedContractEvent<InputTuple, OutputTuple, OutputObject>
       export type Filter = TypedDeferredTopicFilter<Event>
       export type Log = TypedEventLog<Event>
@@ -465,7 +465,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
 
     
     removeOwner: TypedContractMethod<
-      [owner: AddressLike, ],
+      [prevOwner: AddressLike, owner: AddressLike, ],
       [void],
       'nonpayable'
     >
@@ -473,7 +473,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
 
     
     replaceOwner: TypedContractMethod<
-      [oldOwner: AddressLike, newOwner: AddressLike, ],
+      [prevOwner: AddressLike, oldOwner: AddressLike, newOwner: AddressLike, ],
       [void],
       'nonpayable'
     >
@@ -667,12 +667,12 @@ getFunction(nameOrSignature: 'ownerCount'): TypedContractMethod<
       'view'
     >;
 getFunction(nameOrSignature: 'removeOwner'): TypedContractMethod<
-      [owner: AddressLike, ],
+      [prevOwner: AddressLike, owner: AddressLike, ],
       [void],
       'nonpayable'
     >;
 getFunction(nameOrSignature: 'replaceOwner'): TypedContractMethod<
-      [oldOwner: AddressLike, newOwner: AddressLike, ],
+      [prevOwner: AddressLike, oldOwner: AddressLike, newOwner: AddressLike, ],
       [void],
       'nonpayable'
     >;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
+import { VoteEncoding } from './shared/VoteEncoding.t.sol';
 import { Vm } from 'forge-std/Vm.sol';
 import { Helper } from './shared/helper.t.sol';
 import { MyMultiSigExtended } from '../MyMultiSigExtended.sol';
@@ -10,7 +11,7 @@ import './shared/mocks/MockEntryPoint.t.sol';
 
 /// @title MyMultiSigExtended Foundry tests
 /// @notice v0.5.0 surface on the existing `MyMultiSigExtended` wallet:
-///         1. `version()` returns `'0.5.2'`.
+///         1. `version()` returns `'0.5.3'`.
 ///         2. The `operation` byte on the EIP-712 payload + the
 ///            new execTransaction overloads.
 ///         3. The disabled legacy overloads revert with
@@ -43,7 +44,7 @@ contract MyMultiSigExtendedTest is Helper {
   // ---------- version ----------
 
   function test_version_is_v0_5() public {
-    assertEq(wallet.version(), '0.5.2');
+    assertEq(wallet.version(), '0.5.3');
   }
 
   function test_entryPoint_matches() public {
@@ -170,7 +171,7 @@ contract MyMultiSigExtendedTest is Helper {
     Vote[] memory votes = new Vote[](2);
     votes[0] = Vote({ owner: OWNERS[0], sig: signature_signHashed(OWNERS_PK[0], domainSeparator, structHash) });
     votes[1] = Vote({ owner: OWNERS[1], sig: signature_signHashed(OWNERS_PK[1], domainSeparator, structHash) });
-    bytes memory signatures = abi.encode(votes);
+    bytes memory signatures = VoteEncoding.sortVotes(abi.encode(votes));
 
     vm.prank(OWNERS[0]);
     // The post-call `NotEnoughGas` check fires for both bug and fix
@@ -224,7 +225,7 @@ contract MyMultiSigExtendedTest is Helper {
       (uint8 v, bytes32 r, bytes32 s) = vm.sign(OWNERS_PK[i], digest);
       votes[i] = Vote({ owner: OWNERS[i], sig: abi.encodePacked(r, s, v) });
     }
-    return abi.encode(votes);
+    return VoteEncoding.sortVotes(abi.encode(votes));
   }
 
   function _handleOp(PackedUserOperation memory op) internal {
@@ -378,9 +379,10 @@ contract MyMultiSigExtendedTest is Helper {
     assertEq(wallet.ownerSettings(OWNERS[0]).lastAction, start + 7 days);
 
     vm.warp(start + 9 days);
+    address prev = help_prevOwner(wallet, OWNERS[0]);
     vm.prank(delegate);
     vm.expectRevert(abi.encodeWithSignature('OwnerStillActive()'));
-    wallet.takeOverOwnership(OWNERS[0]);
+    wallet.takeOverOwnership(prev, OWNERS[0]);
     assertTrue(wallet.isOwner(OWNERS[0]));
   }
 
@@ -447,7 +449,7 @@ contract MyMultiSigExtendedTest is Helper {
     Vote[] memory votes = new Vote[](2);
     votes[0] = Vote({ owner: OWNERS[0], sig: signature_signHashed(OWNERS_PK[0], domainSeparator, structHash) });
     votes[1] = Vote({ owner: OWNERS[1], sig: signature_signHashed(OWNERS_PK[1], domainSeparator, structHash) });
-    return abi.encode(votes);
+    return VoteEncoding.sortVotes(abi.encode(votes));
   }
 
   function test_postExecGuard_runsOnExecPath_withSignedHash() public {

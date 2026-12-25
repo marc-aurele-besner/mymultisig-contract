@@ -79,11 +79,11 @@ v0.3.0 hardens the wallet against three treasury pain points:
 
 3. **`multiRequestStrict(address[], uint256[], bytes[], uint256[])`.** New atomic-batch entry point: reverts the whole transaction on first failure (no partial side effects, no `MultiRequestExecuted` event). Use it when the second call depends on the first (e.g. approve-then-swap). Failure bubbles as `BatchCallFailed(uint256 index, bytes reason)`. The original `multiRequest` continues to be best-effort — every call runs, partial failures are surfaced via the existing `successes[]` / `returnData[]` arrays.
 
-As of v0.5.0 every wallet class — `MyMultiSig`, `MyMultiSigExtended`, `MyMultiSigFactorable`, and the `MyMultiSigFactory` proxy — returns the same canonical `'0.5.0'` from `version()`. The EIP-712 domain separator is fixed at deploy time and is now shared across the wallet family; only the typehash differs (base 6-field vs extended 7-field with `operation`). Helpers in `test/shared/signatures.ts`, `test/shared/functions.ts`, and the Foundry equivalents have been updated to thread `validUntil` / `operation` through the right typehash; see the test suite for usage patterns.
+As of v0.5.0 every wallet class — `MyMultiSig`, `MyMultiSigExtended`, `MyMultiSigFactorable`, and the `MyMultiSigFactory` — returns the same canonical string from `version()`, currently `'0.5.3'`. The EIP-712 domain separator is fixed at deploy time and is now shared across the wallet family; only the typehash differs (base 6-field vs extended 7-field with `operation`). Helpers in `test/shared/signatures.ts`, `test/shared/functions.ts`, and the Foundry equivalents have been updated to thread `validUntil` / `operation` through the right typehash; see the test suite for usage patterns.
 
 ## 🛡️ v0.4.0 — Timelock, Guard, Allowances, Modules
 
-`MyMultiSigExtended` v0.4.0 adds four optional features, all **disabled by default** so previously-deployed wallets behave unchanged until the new setters are called. Every wallet class returns `'0.5.0'` from `version()` (as of v0.5.0).
+`MyMultiSigExtended` v0.4.0 adds four optional features, all **disabled by default** so previously-deployed wallets behave unchanged until the new setters are called. Every wallet class returns the same `version()` string, currently `'0.5.3'`.
 
 ### 1. ⏰ Timelock on sensitive calls
 
@@ -311,6 +311,10 @@ In a second terminal, while the node is active, run the following command to dep
 ```shell
 yarn deploy-localhost
 ```
+
+## 🔐 Deploy to mainnet
+
+Mainnet networks (`ethereum`, `bnb`, `polygon`) take no private key: they sign with a hardware wallet through Frame, using a fresh deployer account per environment. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## 🙏 Acknowledgements
 

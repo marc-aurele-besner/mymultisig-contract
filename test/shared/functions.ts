@@ -103,7 +103,21 @@ export const prepareSignatures = async (
     const sig = await signature.signMultiSigTxn(contract, owners[i], to, value, data, gas, nonce, validUntil, operation)
     votes.push({ owner: owners[i].address, sig })
   }
-  return ethers.AbiCoder.defaultAbiCoder().encode(['tuple(address owner, bytes sig)[]'], [votes])
+  return encodeVotes(votes)
+}
+
+/**
+ * ABI-encodes a `(address owner, bytes sig)[]` vote blob. The wallet requires
+ * votes sorted strictly ascending by owner address, so by default the votes
+ * are sorted here (addresses compared as numbers, not as mixed-case strings).
+ * Pass `sort = false` to keep the given order (to test rejection of misordered
+ * or duplicated votes).
+ */
+export const encodeVotes = (votes: { owner: string; sig: string }[], sort = true) => {
+  const ordered = sort
+    ? [...votes].sort((a, b) => (BigInt(a.owner) < BigInt(b.owner) ? -1 : BigInt(a.owner) > BigInt(b.owner) ? 1 : 0))
+    : votes
+  return ethers.AbiCoder.defaultAbiCoder().encode(['tuple(address owner, bytes sig)[]'], [ordered])
 }
 
 export const execTransaction = async (
@@ -306,6 +320,16 @@ export const addOwner = async (
   if (!errorMsg) expect(await contract.isOwner(ownerToAdd)).to.be.true
 }
 
+export const SENTINEL_OWNER = '0x0000000000000000000000000000000000000001'
+
+/** The entry pointing at `owner` in the owners linked list (the sentinel when `owner` is first). */
+export const prevOwnerOf = async (contract: MyMultiSig | MyMultiSigExtended, owner: string) => {
+  const list = await contract.getOwners()
+  const index = list.findIndex((o: string) => o.toLowerCase() === owner.toLowerCase())
+  if (index < 0) return SENTINEL_OWNER
+  return index === 0 ? SENTINEL_OWNER : list[index - 1]
+}
+
 export const removeOwner = async (
   contract: MyMultiSig | MyMultiSigExtended,
   submitter: Wallet,
@@ -314,8 +338,10 @@ export const removeOwner = async (
   gas = constants.DEFAULT_GAS,
   errorMsg?: string,
   extraEvents?: string[],
+  prevOwnerArg?: string,
 ) => {
-  const data = contract.interface.encodeFunctionData('removeOwner', [ownerToRemove]) as `0x${string}`
+  const prevOwner = prevOwnerArg ?? (await prevOwnerOf(contract, ownerToRemove))
+  const data = contract.interface.encodeFunctionData('removeOwner', [prevOwner, ownerToRemove]) as `0x${string}`
 
   await execTransaction(contract, submitter, owners, contract.target, ZERO, data, gas, errorMsg, extraEvents)
 
@@ -348,8 +374,14 @@ export const replaceOwner = async (
   gas = constants.DEFAULT_GAS,
   errorMsg?: string,
   extraEvents?: string[],
+  prevOwnerArg?: string,
 ) => {
-  const data = contract.interface.encodeFunctionData('replaceOwner', [ownerToRemove, ownerToAdd]) as `0x${string}`
+  const prevOwner = prevOwnerArg ?? (await prevOwnerOf(contract, ownerToRemove))
+  const data = contract.interface.encodeFunctionData('replaceOwner', [
+    prevOwner,
+    ownerToRemove,
+    ownerToAdd,
+  ]) as `0x${string}`
 
   await execTransaction(contract, submitter, owners, contract.target, ZERO, data, gas, errorMsg, extraEvents)
 
@@ -434,7 +466,8 @@ export const setOwnerSettings = async (
     contract.target,
     ZERO,
     data,
-    constants.DEFAULT_GAS as number,
+    // 2x: the inner call sits right at DEFAULT_GAS and cold-slot costs shift with vote order
+    (constants.DEFAULT_GAS as number) * 2,
     errorMsg,
     extraEvents,
   )
@@ -452,11 +485,13 @@ export const takeOverOwnership = async (
   submitter: Wallet,
   originalOwner: `0x${string}`,
   errorMsg?: string,
+  prevOwnerArg?: string,
 ) => {
+  const prevOwner = prevOwnerArg ?? (await prevOwnerOf(contract, originalOwner))
   if (!errorMsg) {
     const originalOwnerSettings = await contract.ownerSettings(originalOwner)
 
-    const tx = await contract.connect(submitter).takeOverOwnership(originalOwner)
+    const tx = await contract.connect(submitter).takeOverOwnership(prevOwner, originalOwner)
     await tx.wait()
 
     const finalOwnerSettings = await contract.ownerSettings(originalOwner)
@@ -465,7 +500,7 @@ export const takeOverOwnership = async (
     expect(await contract.isOwner(originalOwner)).to.be.false
     // expect(finalOwnerSettings.delegate).to.be.equal(ethers.ZeroAddress)
   } else {
-    await expect(contract.connect(submitter).takeOverOwnership(originalOwner)).to.be.revertedWithCustomError(
+    await expect(contract.connect(submitter).takeOverOwnership(prevOwner, originalOwner)).to.be.revertedWithCustomError(
       contract,
       errorMsg,
     )

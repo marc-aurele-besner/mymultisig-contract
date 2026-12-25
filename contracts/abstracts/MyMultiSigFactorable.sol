@@ -19,11 +19,8 @@ import '../libs/MyMultiSigFactorableModels.sol';
 ///         limit. Deployer addresses are immutable so they cost nothing at
 ///         runtime.
 abstract contract MyMultiSigFactorable {
-  /// @custom:oz-upgrades-unsafe-allow state-variable-immutable
   address public immutable myMultiSigDeployer;
-  /// @custom:oz-upgrades-unsafe-allow state-variable-immutable
   address public immutable myMultiSigExtendedDeployer;
-  /// @custom:oz-upgrades-unsafe-allow state-variable-immutable
   address public immutable myMultiSigAdvancedDeployer;
 
   uint256 private _multiSigCount;
@@ -38,6 +35,10 @@ abstract contract MyMultiSigFactorable {
   /// @dev Reverse lookup populated alongside `_multiSigCreationType[index]`
   ///      so callers can resolve a wallet address back to its kind.
   mapping(address => MyMultiSigFactorableModels.CreationType) private _creationTypeByAddress;
+  /// @dev Membership flag written once in `_recordMultiSig`. Lets clients
+  ///      tell a SIMPLE wallet from this factory apart from an address the
+  ///      factory never deployed (both map to enum value 0 above).
+  mapping(address => bool) private _isFromFactory;
 
   event MyMultiSigCreated(
     address indexed creator,
@@ -48,7 +49,6 @@ abstract contract MyMultiSigFactorable {
     uint16 threshold
   );
 
-  /// @custom:oz-upgrades-unsafe-allow constructor
   constructor(
     address myMultiSigDeployer_,
     address myMultiSigExtendedDeployer_,
@@ -66,7 +66,7 @@ abstract contract MyMultiSigFactorable {
 
   /// @notice Retrieves the contract version
   function version() public pure returns (string memory) {
-    return '0.5.2';
+    return '0.5.3';
   }
 
   /// @notice Total multisigs created via this factory (all types combined).
@@ -118,8 +118,17 @@ abstract contract MyMultiSigFactorable {
     return _multiSigCreationType[index];
   }
 
-  /// @notice Returns the creation type for a wallet address, or `SIMPLE` if
-  ///         the address was never recorded by this factory.
+  /// @notice `true` iff `contractAddress` was deployed and recorded by this
+  ///         factory via one of the six `create*` functions.
+  function isFromFactory(address contractAddress) public view returns (bool) {
+    return _isFromFactory[contractAddress];
+  }
+
+  /// @notice Returns the creation type for a wallet address.
+  /// @dev    Only meaningful when `isFromFactory(contractAddress)` is `true`.
+  ///         An address this factory never deployed also returns `SIMPLE`
+  ///         (enum value 0), so do not read `SIMPLE` as "from this factory"
+  ///         without checking `isFromFactory` first.
   function creationTypeOf(address contractAddress) public view returns (MyMultiSigFactorableModels.CreationType) {
     return _creationTypeByAddress[contractAddress];
   }
@@ -128,6 +137,9 @@ abstract contract MyMultiSigFactorable {
   ///         wallet — i.e. anything that is `MyMultiSigExtended`.
   /// @dev    Advanced subclasses `MyMultiSigExtended`, so both count as
   ///         Extended here. For finer-grained queries use `creationTypeOf`.
+  ///         Only meaningful when `isFromFactory(contractAddress)` is `true`;
+  ///         an address this factory never deployed returns `false`, which
+  ///         is not the same as "a SIMPLE wallet from this factory".
   function isExtended(address contractAddress) public view returns (bool) {
     MyMultiSigFactorableModels.CreationType kind = _creationTypeByAddress[contractAddress];
     return
@@ -156,6 +168,7 @@ abstract contract MyMultiSigFactorable {
     _multiSigIndexByCreator[msg.sender][creatorCount] = count;
     _multiSigCreationType[count] = kind;
     _creationTypeByAddress[contractAddress] = kind;
+    _isFromFactory[contractAddress] = true;
     unchecked {
       _multiSigCreatorCount[msg.sender] = creatorCount + 1;
       if (kind == MyMultiSigFactorableModels.CreationType.SIMPLE) _simpleCount++;
@@ -186,7 +199,7 @@ abstract contract MyMultiSigFactorable {
     string memory contractName,
     address[] memory owners,
     uint16 threshold
-  ) public payable returns (address contractAddress) {
+  ) public returns (address contractAddress) {
     contractAddress = IMyMultiSigDeployer(myMultiSigDeployer).deployMyMultiSig(contractName, owners, threshold);
 
     uint256 newCount = _recordMultiSig(contractAddress, MyMultiSigFactorableModels.CreationType.SIMPLE);
@@ -207,7 +220,7 @@ abstract contract MyMultiSigFactorable {
     address[] memory owners,
     uint16 threshold,
     bytes32 salt
-  ) public payable returns (address contractAddress) {
+  ) public returns (address contractAddress) {
     contractAddress = IMyMultiSigDeployer(myMultiSigDeployer).deployMyMultiSigDeterministic(
       computeSalt(msg.sender, salt),
       contractName,
@@ -251,7 +264,7 @@ abstract contract MyMultiSigFactorable {
     uint16 threshold,
     bool isOnlyOwnerRequest,
     address entryPoint
-  ) public payable returns (address contractAddress) {
+  ) public returns (address contractAddress) {
     contractAddress = IMyMultiSigExtendedDeployer(myMultiSigExtendedDeployer).deployMyMultiSigExtended(
       contractName,
       owners,
@@ -279,7 +292,7 @@ abstract contract MyMultiSigFactorable {
     bool isOnlyOwnerRequest,
     address entryPoint,
     bytes32 salt
-  ) public payable returns (address contractAddress) {
+  ) public returns (address contractAddress) {
     contractAddress = IMyMultiSigExtendedDeployer(myMultiSigExtendedDeployer).deployMyMultiSigExtendedDeterministic(
       computeSalt(msg.sender, salt),
       contractName,
@@ -328,7 +341,7 @@ abstract contract MyMultiSigFactorable {
     uint16 threshold,
     bool isOnlyOwnerRequest,
     address entryPoint
-  ) public payable returns (address contractAddress) {
+  ) public returns (address contractAddress) {
     contractAddress = IMyMultiSigAdvancedDeployer(myMultiSigAdvancedDeployer).deployMyMultiSigAdvanced(
       contractName,
       owners,
@@ -357,7 +370,7 @@ abstract contract MyMultiSigFactorable {
     bool isOnlyOwnerRequest,
     address entryPoint,
     bytes32 salt
-  ) public payable returns (address contractAddress) {
+  ) public returns (address contractAddress) {
     contractAddress = IMyMultiSigAdvancedDeployer(myMultiSigAdvancedDeployer).deployMyMultiSigAdvancedDeterministic(
       computeSalt(msg.sender, salt),
       contractName,

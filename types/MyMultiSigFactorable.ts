@@ -6,7 +6,7 @@ import type { TypedContractEvent, TypedDeferredTopicFilter, TypedEventLog, Typed
   
 
   export interface MyMultiSigFactorableInterface extends Interface {
-    getFunction(nameOrSignature: "advancedCount" | "computeSalt" | "createDeterministicMultiSig" | "createDeterministicMyMultiSigAdvanced" | "createDeterministicMyMultiSigExtended" | "createMultiSig" | "createMyMultiSigAdvanced" | "createMyMultiSigExtended" | "creationType" | "creationTypeCount" | "creationTypeOf" | "extendedCount" | "isAdvanced" | "isExtended" | "multiSig" | "multiSigByCreator" | "multiSigCount" | "multiSigCreatorCount" | "myMultiSigAdvancedDeployer" | "myMultiSigDeployer" | "myMultiSigExtendedDeployer" | "name" | "predictMultiSigAddress" | "predictMyMultiSigAdvancedAddress" | "predictMyMultiSigExtendedAddress" | "simpleCount" | "version"): FunctionFragment;
+    getFunction(nameOrSignature: "advancedCount" | "computeSalt" | "createDeterministicMultiSig" | "createDeterministicMyMultiSigAdvanced" | "createDeterministicMyMultiSigExtended" | "createMultiSig" | "createMyMultiSigAdvanced" | "createMyMultiSigExtended" | "creationType" | "creationTypeCount" | "creationTypeOf" | "extendedCount" | "isAdvanced" | "isExtended" | "isFromFactory" | "multiSig" | "multiSigByCreator" | "multiSigCount" | "multiSigCreatorCount" | "myMultiSigAdvancedDeployer" | "myMultiSigDeployer" | "myMultiSigExtendedDeployer" | "name" | "predictMultiSigAddress" | "predictMyMultiSigAdvancedAddress" | "predictMyMultiSigExtendedAddress" | "simpleCount" | "version"): FunctionFragment;
 
     getEvent(nameOrSignatureOrTopic: "MyMultiSigCreated"): EventFragment;
 
@@ -24,6 +24,7 @@ encodeFunctionData(functionFragment: 'creationTypeOf', values: [AddressLike]): s
 encodeFunctionData(functionFragment: 'extendedCount', values?: undefined): string;
 encodeFunctionData(functionFragment: 'isAdvanced', values: [BigNumberish]): string;
 encodeFunctionData(functionFragment: 'isExtended', values: [AddressLike]): string;
+encodeFunctionData(functionFragment: 'isFromFactory', values: [AddressLike]): string;
 encodeFunctionData(functionFragment: 'multiSig', values: [BigNumberish]): string;
 encodeFunctionData(functionFragment: 'multiSigByCreator', values: [AddressLike, BigNumberish]): string;
 encodeFunctionData(functionFragment: 'multiSigCount', values?: undefined): string;
@@ -52,6 +53,7 @@ decodeFunctionResult(functionFragment: 'creationTypeOf', data: BytesLike): Resul
 decodeFunctionResult(functionFragment: 'extendedCount', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'isAdvanced', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'isExtended', data: BytesLike): Result;
+decodeFunctionResult(functionFragment: 'isFromFactory', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'multiSig', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'multiSigByCreator', data: BytesLike): Result;
 decodeFunctionResult(functionFragment: 'multiSigCount', data: BytesLike): Result;
@@ -133,7 +135,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     createDeterministicMultiSig: TypedContractMethod<
       [contractName: string, owners: AddressLike[], threshold: BigNumberish, salt: BytesLike, ],
       [string],
-      'payable'
+      'nonpayable'
     >
     
 
@@ -141,7 +143,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     createDeterministicMyMultiSigAdvanced: TypedContractMethod<
       [contractName: string, owners: AddressLike[], threshold: BigNumberish, isOnlyOwnerRequest: boolean, entryPoint: AddressLike, salt: BytesLike, ],
       [string],
-      'payable'
+      'nonpayable'
     >
     
 
@@ -149,7 +151,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     createDeterministicMyMultiSigExtended: TypedContractMethod<
       [contractName: string, owners: AddressLike[], threshold: BigNumberish, isOnlyOwnerRequest: boolean, entryPoint: AddressLike, salt: BytesLike, ],
       [string],
-      'payable'
+      'nonpayable'
     >
     
 
@@ -157,7 +159,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     createMultiSig: TypedContractMethod<
       [contractName: string, owners: AddressLike[], threshold: BigNumberish, ],
       [string],
-      'payable'
+      'nonpayable'
     >
     
 
@@ -165,7 +167,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     createMyMultiSigAdvanced: TypedContractMethod<
       [contractName: string, owners: AddressLike[], threshold: BigNumberish, isOnlyOwnerRequest: boolean, entryPoint: AddressLike, ],
       [string],
-      'payable'
+      'nonpayable'
     >
     
 
@@ -173,7 +175,7 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
     createMyMultiSigExtended: TypedContractMethod<
       [contractName: string, owners: AddressLike[], threshold: BigNumberish, isOnlyOwnerRequest: boolean, entryPoint: AddressLike, ],
       [string],
-      'payable'
+      'nonpayable'
     >
     
 
@@ -219,6 +221,14 @@ decodeFunctionResult(functionFragment: 'version', data: BytesLike): Result;
 
     
     isExtended: TypedContractMethod<
+      [contractAddress: AddressLike, ],
+      [boolean],
+      'view'
+    >
+    
+
+    
+    isFromFactory: TypedContractMethod<
       [contractAddress: AddressLike, ],
       [boolean],
       'view'
@@ -345,32 +355,32 @@ getFunction(nameOrSignature: 'computeSalt'): TypedContractMethod<
 getFunction(nameOrSignature: 'createDeterministicMultiSig'): TypedContractMethod<
       [contractName: string, owners: AddressLike[], threshold: BigNumberish, salt: BytesLike, ],
       [string],
-      'payable'
+      'nonpayable'
     >;
 getFunction(nameOrSignature: 'createDeterministicMyMultiSigAdvanced'): TypedContractMethod<
       [contractName: string, owners: AddressLike[], threshold: BigNumberish, isOnlyOwnerRequest: boolean, entryPoint: AddressLike, salt: BytesLike, ],
       [string],
-      'payable'
+      'nonpayable'
     >;
 getFunction(nameOrSignature: 'createDeterministicMyMultiSigExtended'): TypedContractMethod<
       [contractName: string, owners: AddressLike[], threshold: BigNumberish, isOnlyOwnerRequest: boolean, entryPoint: AddressLike, salt: BytesLike, ],
       [string],
-      'payable'
+      'nonpayable'
     >;
 getFunction(nameOrSignature: 'createMultiSig'): TypedContractMethod<
       [contractName: string, owners: AddressLike[], threshold: BigNumberish, ],
       [string],
-      'payable'
+      'nonpayable'
     >;
 getFunction(nameOrSignature: 'createMyMultiSigAdvanced'): TypedContractMethod<
       [contractName: string, owners: AddressLike[], threshold: BigNumberish, isOnlyOwnerRequest: boolean, entryPoint: AddressLike, ],
       [string],
-      'payable'
+      'nonpayable'
     >;
 getFunction(nameOrSignature: 'createMyMultiSigExtended'): TypedContractMethod<
       [contractName: string, owners: AddressLike[], threshold: BigNumberish, isOnlyOwnerRequest: boolean, entryPoint: AddressLike, ],
       [string],
-      'payable'
+      'nonpayable'
     >;
 getFunction(nameOrSignature: 'creationType'): TypedContractMethod<
       [index: BigNumberish, ],
@@ -398,6 +408,11 @@ getFunction(nameOrSignature: 'isAdvanced'): TypedContractMethod<
       'view'
     >;
 getFunction(nameOrSignature: 'isExtended'): TypedContractMethod<
+      [contractAddress: AddressLike, ],
+      [boolean],
+      'view'
+    >;
+getFunction(nameOrSignature: 'isFromFactory'): TypedContractMethod<
       [contractAddress: AddressLike, ],
       [boolean],
       'view'

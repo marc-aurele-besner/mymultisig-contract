@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
+import { VoteEncoding } from './VoteEncoding.t.sol';
 import { Vm } from 'forge-std/Vm.sol';
 import { MyMultiSigExtended } from '../../MyMultiSigExtended.sol';
 import { MockERC20 } from '../../mocks/MockERC20.sol';
@@ -84,6 +85,7 @@ contract AllowanceHandler {
   uint256 public ethSpends; // calls that moved ETH
   uint256 public rejectedSpends; // calls where the inner call failed silently
   uint256 public blockedAttempts; // calls that reverted
+  uint256 public cumulativeAttempts; // owner spends within the limit but above what the window had left
 
   constructor(MyMultiSigExtended wallet_, MockERC20 token_) {
     wallet = wallet_;
@@ -145,11 +147,25 @@ contract AllowanceHandler {
     uint256 gasSeed,
     uint256 expirySeed
   ) external {
-    address to = recipientSeed % 6 == 0
-      ? rejecter
-      : (recipientSeed % 6 == 1 ? address(token) : _recipients[recipientSeed % _recipients.length]);
+    address to = _recipientOf(recipientSeed);
     uint256 value = valueSeed % 5 == 0 ? 0 : _b(valueSeed / 5, 1, 6 ether);
     Spend memory s = _buildSpend(callerSeed, signerSeed, to, value, '', gasSeed, expirySeed);
+    _spends.push(s);
+    _submit(s);
+  }
+
+  /// @notice An owner submits their own spend, of at most their limit. `spend`
+  ///         rarely gets the same owner to move ETH twice in one window; this
+  ///         does, so that what the window already spent has to be counted.
+  function spendAsOwner(uint256 ownerSeed, uint256 recipientSeed, uint256 valueSeed, uint256 gasSeed) external {
+    uint256 i = ownerSeed % OWNERS;
+    address owner = _owners[i];
+    uint256 limit = wallet.dailySpendingLimit(owner);
+    // An owner without a limit still tries, and must be refused.
+    uint256 value = _b(valueSeed, 1, limit == 0 ? 1 ether : limit);
+    bool windowOpen = windowStart[owner] != 0 && block.timestamp < windowStart[owner] + 1 days;
+    if (limit > 0 && windowOpen && windowSpent[owner] + value > limit) ++cumulativeAttempts;
+    Spend memory s = _buildSpend(i, i, _recipientOf(recipientSeed), value, '', gasSeed, 2);
     _spends.push(s);
     _submit(s);
   }
@@ -275,7 +291,9 @@ contract AllowanceHandler {
       }
       windowSpent[signer] += spent;
       if (windowSpent[signer] > maxWindowSpent[signer]) maxWindowSpent[signer] = windowSpent[signer];
-      if (windowSpent[signer] > limit) ++overDailyLimit;
+      // Only a call that moves ETH can overspend. A limit lowered below the
+      // window's total leaves that total above it while nothing more may move.
+      if (spent > 0 && windowSpent[signer] > limit) ++overDailyLimit;
     }
   }
 
@@ -306,7 +324,7 @@ contract AllowanceHandler {
       address o = _owners[((seed % OWNERS) + i) % OWNERS];
       votes[i] = Vote(o, _sign(o, digest));
     }
-    return abi.encode(votes);
+    return VoteEncoding.sortVotes(abi.encode(votes));
   }
 
   function _sign(address signer, bytes32 digest) internal view returns (bytes memory) {
@@ -318,6 +336,13 @@ contract AllowanceHandler {
     for (uint256 i; i < OWNERS; ++i) if (_owners[i] == a) return PK_BASE + i;
     if (a == outsider) return PK_BASE + OWNERS;
     return PK_BASE + OWNERS + 1;
+  }
+
+  /// @dev Mostly a plain recipient, sometimes one that rejects ETH or the token.
+  function _recipientOf(uint256 seed) internal view returns (address) {
+    if (seed % 6 == 0) return rejecter;
+    if (seed % 6 == 1) return address(token);
+    return _recipients[seed % _recipients.length];
   }
 
   /// @dev The signing key: an owner or the outsider.
