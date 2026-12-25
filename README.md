@@ -148,7 +148,7 @@ module.execCall(target, value, data);     // CALL (op=0), target != wallet
 
 #### Session keys (`SessionKeyModule`)
 
-A shared module for time-bounded, scope-limited temporary signers. One instance serves every wallet on a chain and lives at the same address everywhere: `0xB0983D6b5585AB735D4d46c6E1b3F2Ae8633ca85`, deployed through the canonical CREATE2 deployer with the salt and init code in `constants/sessionKeyModule.ts`. Deploy it on a new chain with `yarn deploy-session-key-module --network <name>` (idempotent).
+A shared module for time-bounded, scope-limited temporary signers. One instance serves every wallet on a chain and lives at the same address everywhere: `0x619d38bc5e4b367c22A7D76dECaB96a1Ad8E0888`, deployed through the canonical CREATE2 deployer with the salt and init code in `constants/sessionKeyModule.ts`. Deploy it on a new chain with `yarn deploy-session-key-module --network <name>` (idempotent).
 
 The wallet enables the module, then grants a key with a threshold-signed call to `grantSessionKey(key, validAfter, validUntil, ethBudget, targets, selectors)`. The key holder calls `executeWithSessionKey(wallet, to, value, data)` directly; any single owner can `revokeSessionKey(wallet, key)`.
 
