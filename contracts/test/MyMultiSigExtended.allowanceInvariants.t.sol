@@ -43,7 +43,7 @@ contract MyMultiSigExtendedAllowanceInvariantsTest is Test {
 
     handler = new AllowanceHandler(wallet, token);
     targetContract(address(handler));
-    bytes4[] memory selectors = new bytes4[](7);
+    bytes4[] memory selectors = new bytes4[](8);
     selectors[0] = AllowanceHandler.setLimit.selector;
     selectors[1] = AllowanceHandler.spend.selector;
     selectors[2] = AllowanceHandler.spendWithData.selector;
@@ -51,6 +51,7 @@ contract MyMultiSigExtendedAllowanceInvariantsTest is Test {
     selectors[4] = AllowanceHandler.replay.selector;
     selectors[5] = AllowanceHandler.warp.selector;
     selectors[6] = AllowanceHandler.topUp.selector;
+    selectors[7] = AllowanceHandler.spendAsOwner.selector;
     targetSelector(StdInvariant.FuzzSelector({ addr: address(handler), selectors: selectors }));
   }
 
@@ -185,7 +186,7 @@ contract MyMultiSigExtendedAllowanceInvariantsTest is Test {
 
   function test_handlerWalkKeepsInvariants() public {
     for (uint256 i; i < 1_500; ++i) {
-      uint256 a = i % 12;
+      uint256 a = i % 14;
       uint256 s1 = uint256(keccak256(abi.encode(i, 1)));
       uint256 s2 = uint256(keccak256(abi.encode(i, 2)));
       uint256 s3 = uint256(keccak256(abi.encode(i, 3)));
@@ -197,12 +198,14 @@ contract MyMultiSigExtendedAllowanceInvariantsTest is Test {
       else if (a == 8) handler.replay(s1, s2);
       else if (a == 9) handler.setLimit(s1, s2);
       else if (a == 10) handler.warp(s1);
-      else handler.topUp(s1);
+      else if (a == 11) handler.topUp(s1);
+      else handler.spendAsOwner(s1, s2, s3, s4);
       invariant_allowancePathNeverMovesTokens();
       invariant_allowancePathRespectsDailyLimit();
     }
     assertGt(handler.ethSpends(), 0, 'no ETH spend went through');
     assertGt(handler.rejectedSpends(), 0, 'no silently failed spend was exercised');
+    assertGt(handler.cumulativeAttempts(), 0, 'no spend had to count what the window already spent');
     assertGt(handler.blockedAttempts(), 0, 'no spend was blocked');
     assertGt(handler.adminExecs(), 0, 'no daily limit was changed through a signed transaction');
     assertGt(handler.completedCalls(), handler.ethSpends(), 'every completed call moved ETH');
