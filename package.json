@@ -1,6 +1,6 @@
 {
   "name": "mymultisig-contract",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Multi-Signatures Solidity Smart Contract for mymultisig.app",
   "main": "index.js",
   "files": [
@@ -47,6 +47,7 @@
     "deploy-production-polygonFork": "DRY_RUN=1 npx hardhat run scripts/deployProduction.ts --network polygonFork",
     "deploy-production-amoy": "npx hardhat run scripts/deployProduction.ts --network amoy",
     "deploy-production-amoyFork": "DRY_RUN=1 npx hardhat run scripts/deployProduction.ts --network amoyFork",
+    "deploy-session-key-module": "npx hardhat run scripts/deploySessionKeyModule.ts",
     "verify-chainlist": "npx hardhat run scripts/verifyChainlist.ts"
   },
   "repository": {
