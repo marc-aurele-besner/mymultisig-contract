@@ -79,11 +79,11 @@ v0.3.0 hardens the wallet against three treasury pain points:
 
 3. **`multiRequestStrict(address[], uint256[], bytes[], uint256[])`.** New atomic-batch entry point: reverts the whole transaction on first failure (no partial side effects, no `MultiRequestExecuted` event). Use it when the second call depends on the first (e.g. approve-then-swap). Failure bubbles as `BatchCallFailed(uint256 index, bytes reason)`. The original `multiRequest` continues to be best-effort — every call runs, partial failures are surfaced via the existing `successes[]` / `returnData[]` arrays.
 
-As of v0.5.0 every wallet class — `MyMultiSig`, `MyMultiSigExtended`, `MyMultiSigFactorable`, and the `MyMultiSigFactory` — returns the same canonical `'0.5.0'` from `version()`. The EIP-712 domain separator is fixed at deploy time and is now shared across the wallet family; only the typehash differs (base 6-field vs extended 7-field with `operation`). Helpers in `test/shared/signatures.ts`, `test/shared/functions.ts`, and the Foundry equivalents have been updated to thread `validUntil` / `operation` through the right typehash; see the test suite for usage patterns.
+As of v0.5.0 every wallet class — `MyMultiSig`, `MyMultiSigExtended`, `MyMultiSigFactorable`, and the `MyMultiSigFactory` — returns the same canonical string from `version()`, currently `'0.5.3'`. The EIP-712 domain separator is fixed at deploy time and is now shared across the wallet family; only the typehash differs (base 6-field vs extended 7-field with `operation`). Helpers in `test/shared/signatures.ts`, `test/shared/functions.ts`, and the Foundry equivalents have been updated to thread `validUntil` / `operation` through the right typehash; see the test suite for usage patterns.
 
 ## 🛡️ v0.4.0 — Timelock, Guard, Allowances, Modules
 
-`MyMultiSigExtended` v0.4.0 adds four optional features, all **disabled by default** so previously-deployed wallets behave unchanged until the new setters are called. Every wallet class returns `'0.5.0'` from `version()` (as of v0.5.0).
+`MyMultiSigExtended` v0.4.0 adds four optional features, all **disabled by default** so previously-deployed wallets behave unchanged until the new setters are called. Every wallet class returns the same `version()` string, currently `'0.5.3'`.
 
 ### 1. ⏰ Timelock on sensitive calls
 
@@ -145,6 +145,14 @@ module.execCall(target, value, data);     // CALL (op=0), target != wallet
 ```
 
 **Gotchas:** `disableModule(prev, module)` follows Safe's strict pattern — when the module is the head, `prev` MUST be `address(0)`; otherwise `_modulesNext[prev] == module` must hold. Module-driven calls do NOT bump `_txnNonce`. Guard + allowlist still apply; timelock does NOT.
+
+#### Session keys (`SessionKeyModule`)
+
+A shared module for time-bounded, scope-limited temporary signers. One instance serves every wallet on a chain and lives at the same address everywhere: `0x619d38bc5e4b367c22A7D76dECaB96a1Ad8E0888`, deployed through the canonical CREATE2 deployer with the salt and init code in `constants/sessionKeyModule.ts`. Deploy it on a new chain with `yarn deploy-session-key-module --network <name>` (idempotent).
+
+The wallet enables the module, then grants a key with a threshold-signed call to `grantSessionKey(key, validAfter, validUntil, ethBudget, targets, selectors)`. The key holder calls `executeWithSessionKey(wallet, to, value, data)` directly; any single owner can `revokeSessionKey(wallet, key)`.
+
+**Gotchas:** `ethBudget` only meters native value (`msg.value` of each call). ERC-20 `transfer` / `approve` calls on an allowed token target move tokens without touching the budget, so restrict selectors on token targets. Targets can never be the wallet, the module itself or any module enabled on the wallet. With the wallet allowlist on, every session target must also be allowlisted.
 
 ### Factory + introspection
 
@@ -303,6 +311,10 @@ In a second terminal, while the node is active, run the following command to dep
 ```shell
 yarn deploy-localhost
 ```
+
+## 🔐 Deploy to mainnet
+
+Mainnet networks (`ethereum`, `bnb`, `polygon`) take no private key: they sign with a hardware wallet through Frame, using a fresh deployer account per environment. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## 🙏 Acknowledgements
 

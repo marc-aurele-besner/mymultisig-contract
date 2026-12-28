@@ -122,6 +122,14 @@ function normalizeUrl(u: string): string {
   return u.replace(/\?.*$/, '').replace(/\/+$/, '').toLowerCase()
 }
 
+// Config values may be plain strings or `configVariable(...)` objects; reduce
+// both to a stable comparable string (the variable name for the latter).
+function urlKey(u: any): string {
+  if (typeof u === 'string') return u
+  if (u && typeof u === 'object' && typeof u.name === 'string') return `configVariable:${u.name}`
+  return String(u ?? '')
+}
+
 function externalNetworks(): ExternalNetwork[] {
   const networks = (config.networks || {}) as Record<string, any>
   return Object.entries(networks)
@@ -129,8 +137,8 @@ function externalNetworks(): ExternalNetwork[] {
     .map(([name, n]) => ({
       name,
       chainId: n.chainId,
-      url: typeof n.url === 'string' ? n.url : String(n.url ?? ''),
-      forkingUrl: n.forking?.url,
+      url: urlKey(n.url),
+      forkingUrl: n.forking?.url === undefined ? undefined : urlKey(n.forking.url),
     }))
 }
 

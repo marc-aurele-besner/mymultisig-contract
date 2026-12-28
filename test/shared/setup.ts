@@ -1,7 +1,7 @@
-import { existsSync, readFileSync, writeFileSync } from 'fs'
 import { network } from 'hardhat'
 
 import constants from '../../constants'
+import { retrieveContract, saveContract } from '../../scripts/lib/addressBook'
 
 const connection = await network.getOrCreate()
 const { ethers } = connection
@@ -25,65 +25,6 @@ export interface SetupContractReturn {
   threshold: number
 }
 
-// Lightweight replacement for `deployment-tool`'s `addressBook`. The address
-// book only persists to disk on live networks; on `hardhat`/`localhost`/
-// `anvil` the original implementation was a no-op.
-const ADDRESS_BOOK_FILES = ['contractsAddressDeployed.json', 'contractsAddressDeployedHistory.json']
-const localNetworks = new Set(['default', 'hardhat', 'localhost', 'anvil', 'anvil9999'])
-
-const readAddressBook = (file: string): any[] => {
-  if (!existsSync(file)) return []
-  try {
-    return JSON.parse(readFileSync(file, 'utf8'))
-  } catch {
-    return []
-  }
-}
-
-const writeAddressBook = (file: string, entries: any[]) => {
-  writeFileSync(file, JSON.stringify(entries, null, 2) + '\n')
-}
-
-const saveContract = async (
-  contractName: string,
-  contractAddress: string,
-  netName: string,
-  deployerAddress: string,
-  chainId: number,
-  blockHash: string,
-  blockNumber: number,
-  _tag: any,
-  extra: Record<string, any>,
-) => {
-  if (localNetworks.has(netName)) return
-  const entry = {
-    name: contractName,
-    address: contractAddress,
-    network: netName,
-    deployer: deployerAddress,
-    deploymentDate: new Date(),
-    chainId,
-    blockHash,
-    blockNumber,
-    tag: '',
-    extra,
-  }
-  const fileEntries = readAddressBook(ADDRESS_BOOK_FILES[0]).filter(
-    (e) => !(e.name === contractName && e.network === netName),
-  )
-  fileEntries.unshift(entry)
-  writeAddressBook(ADDRESS_BOOK_FILES[0], fileEntries)
-  const historyEntries = readAddressBook(ADDRESS_BOOK_FILES[1])
-  historyEntries.push(entry)
-  writeAddressBook(ADDRESS_BOOK_FILES[1], historyEntries)
-}
-
-const retrieveContract = async (contractName: string, netName: string): Promise<string> => {
-  const entries = readAddressBook(ADDRESS_BOOK_FILES[0])
-  const match = entries.find((e) => e.name === contractName && e.network === netName)
-  return match ? (match.address as string) : ''
-}
-
 const setupContract = async (
   contractName = constants.CONTRACT_NAME as string,
   ownersAddresses = [] as string[],
@@ -101,7 +42,10 @@ const setupContract = async (
   const LOCAL_CHAIN_IDS = [31337n, 9999n]
   const networkInfo = await ethers.provider.getNetwork()
   const isLocalNetwork =
-    networkName === 'default' || networkName === 'hardhat' || LOCAL_CHAIN_IDS.includes(networkInfo.chainId)
+    networkName === 'default' ||
+    networkName === 'hardhat' ||
+    networkName.endsWith('Fork') ||
+    LOCAL_CHAIN_IDS.includes(networkInfo.chainId)
   // Cap the explicit deploy `gasLimit` under EIP-7825's 16M per-tx
   // gas cap. EDR enforces this cap even when `transactionGasCap`
   // is set in config, and the explicit `gasLimit` here would

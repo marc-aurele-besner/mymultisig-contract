@@ -1,6 +1,7 @@
 import { network } from 'hardhat'
 import Helper from '../test/shared'
 import extendedConstants from '../constants/extended'
+import { resolveHardwareSigner } from './lib/hardwareSigner'
 
 const connection = await network.getOrCreate()
 const { ethers } = connection
@@ -16,18 +17,22 @@ let deployment: any
 let contract: any
 
 async function main() {
-  ;[provider, owner01, owner02, owner03, user01, user02, user03] = await Helper.setupProviderAndAccount()
+  let ownerAddresses: string[]
+  let threshold = 2
 
-  console.log('Owners: ', owner01.address, owner02.address, owner03.address)
+  const hardwareSigner = await resolveHardwareSigner(connection, ethers)
+  if (hardwareSigner) {
+    // The factory takes no owners; the address book records the hardware deployer only.
+    ownerAddresses = [hardwareSigner.address]
+    threshold = 1
+  } else {
+    ;[provider, owner01, owner02, owner03, user01, user02, user03] = await Helper.setupProviderAndAccount()
+    ownerAddresses = [owner01.address, owner02.address, owner03.address]
+  }
 
-  const owners: string[] = [owner01.address, owner02.address, owner03.address]
-  const ownerCount = owners.length
-  deployment = await Helper.setupContract(
-    Helper.CONTRACT_FACTORY_NAME,
-    [owner01.address, owner02.address, owner03.address],
-    2,
-    true,
-  )
+  console.log('Owners: ', ...ownerAddresses)
+
+  deployment = await Helper.setupContract(Helper.CONTRACT_FACTORY_NAME, ownerAddresses, threshold, true)
   contract = deployment.contract
 
   // The factory delegates the actual `new MyMultiSig(...)` /

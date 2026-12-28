@@ -143,4 +143,26 @@ contract TestMyMultiSig_voteCore is Test {
     assertTrue(wallet.execTransaction(TO, 0, '', GAS, _list(B, C)));
     assertEq(wallet.getApprovedOwners(h).length, 0);
   }
+
+  /// @dev Storage slot of `_ownerNonceSigned` in `MyMultiSig`.
+  uint256 internal constant OWNER_NONCE_SIGNED_SLOT = 5;
+
+  function _voteSlotConsumed(uint256 txnNonce, address owner_) internal view returns (bool) {
+    uint256 key = (uint256(uint160(owner_)) << 96) | uint256(uint96(txnNonce));
+    return vm.load(address(wallet), keccak256(abi.encode(key, OWNER_NONCE_SIGNED_SLOT))) != bytes32(0);
+  }
+
+  /// @dev Votes are recorded after every owner's EIP-1271 check has run, so a
+  ///      contract owner's check never sees the vote slots of the same call.
+  ///      The execution still succeeds and consumes exactly the counted slots.
+  function test_eip1271OwnersAmongSigners_execSucceedsAndConsumesCountedSlots() public {
+    uint256 txnNonce = wallet.nonce();
+    assertFalse(_voteSlotConsumed(txnNonce, A));
+    assertFalse(_voteSlotConsumed(txnNonce, B));
+    assertFalse(_voteSlotConsumed(txnNonce, C));
+    assertTrue(wallet.execTransaction(TO, 0, '', GAS, _list(A, B)));
+    assertTrue(_voteSlotConsumed(txnNonce, A));
+    assertTrue(_voteSlotConsumed(txnNonce, B));
+    assertFalse(_voteSlotConsumed(txnNonce, C));
+  }
 }
