@@ -81,6 +81,8 @@ v0.3.0 hardens the wallet against three treasury pain points:
 
 As of v0.5.0 every wallet class — `MyMultiSig`, `MyMultiSigExtended`, `MyMultiSigFactorable`, and the `MyMultiSigFactory` — returns the same canonical string from `version()`, currently `'0.5.3'`. The EIP-712 domain separator is fixed at deploy time and is now shared across the wallet family; only the typehash differs (base 6-field vs extended 7-field with `operation`). Helpers in `test/shared/signatures.ts`, `test/shared/functions.ts`, and the Foundry equivalents have been updated to thread `validUntil` / `operation` through the right typehash; see the test suite for usage patterns.
 
+The npm package 0.5.4 ships the same contracts as 0.5.3, so `version()` still returns `'0.5.3'`. The package corrects the EntryPoint v0.7 address constant.
+
 ## 🛡️ v0.4.0 — Timelock, Guard, Allowances, Modules
 
 `MyMultiSigExtended` v0.4.0 adds four optional features, all **disabled by default** so previously-deployed wallets behave unchanged until the new setters are called. Every wallet class returns the same `version()` string, currently `'0.5.3'`.
@@ -208,7 +210,7 @@ Existing v0.4.0 `MyMultiSigExtended` signatures do **not** validate on v0.5.0 wa
 
 ### 2. ⚡ ERC-4337 v0.7 account abstraction
 
-`MyMultiSigExtended` implements `IAccount` against an immutable `IEntryPoint` v0.7 address passed at construction. The canonical EntryPoint v0.7 address (same on every EVM chain) is `0x0000000071727De22E5E9d8BDe0dFeC0CEB6a7d7`.
+`MyMultiSigExtended` implements `IAccount` against an immutable `IEntryPoint` v0.7 address passed at construction. The canonical EntryPoint v0.7 address (same on every EVM chain) is `0x0000000071727De22E5E9d8BAf0edAc6f37da032`.
 
 Constructor signature: `new MyMultiSigExtended(name, owners, threshold, isOnlyOwnerRequest, entryPoint)`. Bundler flow:
 
