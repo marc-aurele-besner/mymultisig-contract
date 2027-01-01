@@ -28,7 +28,7 @@ export default {
   // major EVM chain. See https://github.com/Arachnid/deterministic-deployment-proxy
   CANONICAL_CREATE2_DEPLOYER: '0x4e59b44847b379578588920cA78FbF26c0B4956C',
   // EntryPoint v0.7 canonical address — same on every chain.
-  ENTRY_POINT_V07_ADDRESS: '0x0000000071727De22E5E9d8BDe0dFeC0CEB6a7d7'.toLowerCase(),
+  ENTRY_POINT_V07_ADDRESS: '0x0000000071727De22E5E9d8BAf0edAc6f37da032'.toLowerCase(),
   // Default chain-agnostic key for tests; production deployments
   // generate a fresh random 32-byte value with `hexlify(crypto.randomBytes(32))`.
   CHAIN_AGNOSTIC_KEY_DEFAULT: getBytes(
