@@ -208,7 +208,7 @@ Existing v0.4.0 `MyMultiSigExtended` signatures do **not** validate on v0.5.0 wa
 
 ### 2. ⚡ ERC-4337 v0.7 account abstraction
 
-`MyMultiSigExtended` implements `IAccount` against an immutable `IEntryPoint` v0.7 address passed at construction. The canonical EntryPoint v0.7 address (same on every EVM chain) is `0x0000000071727De22E5E9d8BDe0dFeC0CEB6a7d7`.
+`MyMultiSigExtended` implements `IAccount` against an immutable `IEntryPoint` v0.7 address passed at construction. The canonical EntryPoint v0.7 address (same on every EVM chain) is `0x0000000071727De22E5E9d8BAf0edAc6f37da032`.
 
 Constructor signature: `new MyMultiSigExtended(name, owners, threshold, isOnlyOwnerRequest, entryPoint)`. Bundler flow:
 

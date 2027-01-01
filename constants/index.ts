@@ -16,5 +16,5 @@ export default {
   DEFAULT_ALLOW_ONLY_OWNER: true,
   // v0.5.0 — `MyMultiSigExtended` constructor needs a pinned
   // EntryPoint (canonical v0.7 address, same on every EVM chain).
-  ENTRY_POINT_V07_ADDRESS: '0x0000000071727De22E5E9d8BDe0dFeC0CEB6a7d7'.toLowerCase(),
+  ENTRY_POINT_V07_ADDRESS: '0x0000000071727De22E5E9d8BAf0edAc6f37da032'.toLowerCase(),
 }
